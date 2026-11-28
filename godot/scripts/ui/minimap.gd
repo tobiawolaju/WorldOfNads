@@ -725,25 +725,49 @@ func _update_pointer_label(pointer: TextureRect, text: String) -> void:
 		_style_pointer_label(lbl, pointer)
 
 
+# Pointer labels render their text at a large font size and are then scaled
+# down, so the glyphs stay crisp instead of being rasterised at ~10px.
+const POINTER_LABEL_FONT_SIZE := 100
+const POINTER_LABEL_SCALE := 0.2
+const POINTER_LABEL_MARGIN_X := 3.0 # visual pixels
+const POINTER_LABEL_MARGIN_Y := 1.0 # visual pixels
+const POINTER_LABEL_RADIUS := 2.0 # visual pixels
+const POINTER_LABEL_GAP := 1.0 # visual pixels below the pointer
+
+
 func _style_pointer_label(lbl: Label, pointer: TextureRect) -> void:
+	var font_size := POINTER_LABEL_FONT_SIZE
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", font_size)
 	lbl.add_theme_color_override("font_color", Color(0, 0, 0, 1))
 	lbl.add_theme_constant_override("outline_size", 0)
+	lbl.scale = Vector2(POINTER_LABEL_SCALE, POINTER_LABEL_SCALE)
+	# Margins/radii live in the label's unscaled space, so scale them up by the
+	# inverse of the label scale to keep the same visual proportions.
+	var inv := 1.0 / POINTER_LABEL_SCALE
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(1, 1, 1, 0.95)
-	bg.content_margin_left = 3.0
-	bg.content_margin_right = 3.0
-	bg.content_margin_top = 1.0
-	bg.content_margin_bottom = 1.0
-	bg.corner_radius_top_left = 2
-	bg.corner_radius_top_right = 2
-	bg.corner_radius_bottom_left = 2
-	bg.corner_radius_bottom_right = 2
+	bg.content_margin_left = POINTER_LABEL_MARGIN_X * inv
+	bg.content_margin_right = POINTER_LABEL_MARGIN_X * inv
+	bg.content_margin_top = POINTER_LABEL_MARGIN_Y * inv
+	bg.content_margin_bottom = POINTER_LABEL_MARGIN_Y * inv
+	bg.corner_radius_top_left = int(round(POINTER_LABEL_RADIUS * inv))
+	bg.corner_radius_top_right = int(round(POINTER_LABEL_RADIUS * inv))
+	bg.corner_radius_bottom_left = int(round(POINTER_LABEL_RADIUS * inv))
+	bg.corner_radius_bottom_right = int(round(POINTER_LABEL_RADIUS * inv))
 	lbl.add_theme_stylebox_override("normal", bg)
-	lbl.size = Vector2(64, 14)
-	lbl.position = Vector2((pointer.size.x - lbl.size.x) * 0.5, pointer.size.y + 1)
+	var font := lbl.get_theme_font("font")
+	var text_size := Vector2(font_size * 4.0, font_size)
+	if font != null and lbl.text != "":
+		text_size = font.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var unscaled := Vector2(
+		text_size.x + POINTER_LABEL_MARGIN_X * 2.0 * inv,
+		maxf(text_size.y, float(font_size)) + POINTER_LABEL_MARGIN_Y * 2.0 * inv
+	)
+	lbl.size = unscaled
+	var visual := unscaled * POINTER_LABEL_SCALE
+	lbl.position = Vector2((pointer.size.x - visual.x) * 0.5, pointer.size.y + POINTER_LABEL_GAP)
 
 
 func _pickup_display_name(node: Node) -> String:
