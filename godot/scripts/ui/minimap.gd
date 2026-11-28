@@ -91,7 +91,7 @@ var _hide_controls: Array[Node] = []
 var _hide_controls_visible: Array[bool] = []
 ## A tap opens the map on press; ignore presses for a moment afterwards so the
 ## same gesture cannot immediately close it again.
-const CLOSE_GRACE_MS := 150
+const CLOSE_GRACE_MS := 600
 var _opened_at_ms: int = 0
 const EXPANDED_ZOOM_MIN := 1.0
 const EXPANDED_ZOOM_MAX := 5.0
