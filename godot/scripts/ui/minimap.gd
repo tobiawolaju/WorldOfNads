@@ -293,10 +293,17 @@ func _toggle_fullscreen() -> void:
 	_set_fullscreen(not _is_fullscreen)
 
 
+const MINIMAP_EXPANDED_GROUP := "minimap_expanded"
+
+
 func _set_fullscreen(expanded: bool) -> void:
 	if _is_fullscreen == expanded:
 		return
 	_is_fullscreen = expanded
+	if _is_fullscreen:
+		add_to_group(MINIMAP_EXPANDED_GROUP)
+	else:
+		remove_from_group(MINIMAP_EXPANDED_GROUP)
 	if _is_fullscreen:
 		_opened_at_ms = Time.get_ticks_msec()
 		minimap_container.z_index = 100 # Put on top

@@ -1051,6 +1051,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if get_viewport().is_input_handled():
 		return
+	if get_tree().get_first_node_in_group("minimap_expanded") != null:
+		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key := OS.get_keycode_string(event.keycode).to_upper()
