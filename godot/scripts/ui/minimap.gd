@@ -731,7 +731,6 @@ const POINTER_LABEL_FONT_SIZE := 100
 const POINTER_LABEL_SCALE := 0.2
 const POINTER_LABEL_MARGIN_X := 3.0 # visual pixels
 const POINTER_LABEL_MARGIN_Y := 1.0 # visual pixels
-const POINTER_LABEL_RADIUS := 2.0 # visual pixels
 const POINTER_LABEL_GAP := 1.0 # visual pixels below the pointer
 
 
@@ -743,7 +742,7 @@ func _style_pointer_label(lbl: Label, pointer: TextureRect) -> void:
 	lbl.add_theme_color_override("font_color", Color(0, 0, 0, 1))
 	lbl.add_theme_constant_override("outline_size", 0)
 	lbl.scale = Vector2(POINTER_LABEL_SCALE, POINTER_LABEL_SCALE)
-	# Margins/radii live in the label's unscaled space, so scale them up by the
+	# Margins live in the label's unscaled space, so scale them up by the
 	# inverse of the label scale to keep the same visual proportions.
 	var inv := 1.0 / POINTER_LABEL_SCALE
 	var bg := StyleBoxFlat.new()
@@ -752,10 +751,10 @@ func _style_pointer_label(lbl: Label, pointer: TextureRect) -> void:
 	bg.content_margin_right = POINTER_LABEL_MARGIN_X * inv
 	bg.content_margin_top = POINTER_LABEL_MARGIN_Y * inv
 	bg.content_margin_bottom = POINTER_LABEL_MARGIN_Y * inv
-	bg.corner_radius_top_left = int(round(POINTER_LABEL_RADIUS * inv))
-	bg.corner_radius_top_right = int(round(POINTER_LABEL_RADIUS * inv))
-	bg.corner_radius_bottom_left = int(round(POINTER_LABEL_RADIUS * inv))
-	bg.corner_radius_bottom_right = int(round(POINTER_LABEL_RADIUS * inv))
+	bg.corner_radius_top_left = 0
+	bg.corner_radius_top_right = 0
+	bg.corner_radius_bottom_left = 0
+	bg.corner_radius_bottom_right = 0
 	lbl.add_theme_stylebox_override("normal", bg)
 	var font := lbl.get_theme_font("font")
 	var text_size := Vector2(font_size * 4.0, font_size)
