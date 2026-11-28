@@ -1,6 +1,7 @@
 extends Control
 
-const MINIMAP_CHROMA_SHADER: Shader = preload("res://assets/shaders/minimap_chroma_key.gdshader")
+const MINIMAP_ISLAND_SHADER: Shader = preload("res://assets/shaders/minimap_island_mask.gdshader")
+const MINIMAP_STORM_SHADER: Shader = preload("res://assets/shaders/minimap_storm_overlay.gdshader")
 
 # === REFERENCES ===
 @export var background_texture: TextureRect
@@ -123,8 +124,13 @@ func _ready() -> void:
 		background_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		background_texture.stretch_mode = TextureRect.STRETCH_SCALE
 		var mat := ShaderMaterial.new()
-		mat.shader = MINIMAP_CHROMA_SHADER
+		mat.shader = MINIMAP_ISLAND_SHADER
 		background_texture.material = mat
+		# The square snapshot is masked into an island silhouette, so the flat
+		# fallback colour would otherwise show through the cut-away corners.
+		var fallback_bg := get_node_or_null("ColorRect") as ColorRect
+		if fallback_bg != null and GameManager.minimap_texture != null:
+			fallback_bg.color.a = 0.0
 	
 	# Store original layout for toggle
 	_original_anchors = Vector4(minimap_container.anchor_left, minimap_container.anchor_top, minimap_container.anchor_right, minimap_container.anchor_bottom)
@@ -133,6 +139,9 @@ func _ready() -> void:
 	_original_clip_contents = minimap_container.clip_contents
 	
 	if storm_overlay:
+		var storm_mat := ShaderMaterial.new()
+		storm_mat.shader = MINIMAP_STORM_SHADER
+		storm_overlay.material = storm_mat
 		_storm_anchors = Vector4(storm_overlay.anchor_left, storm_overlay.anchor_top, storm_overlay.anchor_right, storm_overlay.anchor_bottom)
 		_storm_offsets = Vector4(storm_overlay.offset_left, storm_overlay.offset_top, storm_overlay.offset_right, storm_overlay.offset_bottom)
 
