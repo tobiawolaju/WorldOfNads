@@ -1,5 +1,7 @@
 extends Control
 
+const MINIMAP_CHROMA_SHADER: Shader = preload("res://assets/shaders/minimap_chroma_key.gdshader")
+
 # === REFERENCES ===
 @export var background_texture: TextureRect
 
@@ -120,6 +122,9 @@ func _ready() -> void:
 		background_texture.texture = GameManager.minimap_texture
 		background_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		background_texture.stretch_mode = TextureRect.STRETCH_SCALE
+		var mat := ShaderMaterial.new()
+		mat.shader = MINIMAP_CHROMA_SHADER
+		background_texture.material = mat
 	
 	# Store original layout for toggle
 	_original_anchors = Vector4(minimap_container.anchor_left, minimap_container.anchor_top, minimap_container.anchor_right, minimap_container.anchor_bottom)
