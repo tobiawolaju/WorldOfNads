@@ -753,13 +753,21 @@ func _setup_marker() -> void:
 func _update_marker() -> void:
 	if _marker == null or not is_instance_valid(_marker):
 		return
-	var show: bool = _is_fullscreen and _marker_set
+	var show: bool = _marker_set
 	_marker.visible = show
 	if _marker_line != null and is_instance_valid(_marker_line):
 		_marker_line.visible = show
 	if not show:
 		return
 	_marker_center = _world_to_minimap(_marker_world)
+	if not _is_fullscreen:
+		# On the small minimap, clamp to the map edge like the other pointers so
+		# off-screen markers stay readable on the border.
+		var mm_size: Vector2 = minimap_container.size
+		_marker_center = Vector2(
+			clampf(_marker_center.x, 0.0, mm_size.x),
+			clampf(_marker_center.y, 0.0, mm_size.y)
+		)
 	_marker.position = _marker_center - (_marker.size * _marker.scale * 0.5)
 	if _marker_line != null and is_instance_valid(_marker_line):
 		_marker_line.queue_redraw()
@@ -768,7 +776,7 @@ func _update_marker() -> void:
 func _draw_marker_line() -> void:
 	if _marker_line == null or not is_instance_valid(_marker_line):
 		return
-	if not _marker_set or not _is_fullscreen:
+	if not _marker_set:
 		return
 	var from := _marker_center
 	var to := _player_map_pixel
