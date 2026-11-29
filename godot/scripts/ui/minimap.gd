@@ -111,6 +111,7 @@ var _close_button: TextureButton = null
 ## Tap marker on the expanded map: a yellow icon that stays on the tapped spot,
 ## joined to the player pointer by a dotted yellow line.
 const MARKER_LINE_COLOR := Color(1, 1, 0, 1)
+const SAFE_ZONE_LINE_COLOR := Color(1, 1, 1, 1)
 const MARKER_LINE_DOT_RADIUS := 2.0
 const MARKER_LINE_DOT_SPACING := 7.0
 ## A press that travels further than this is a pan, not a marker tap.
@@ -751,35 +752,40 @@ func _setup_marker() -> void:
 
 
 func _update_marker() -> void:
-	if _marker == null or not is_instance_valid(_marker):
-		return
-	var show: bool = _marker_set
-	_marker.visible = show
+	if _marker != null and is_instance_valid(_marker):
+		_marker.visible = _marker_set
+		if _marker_set:
+			_marker_center = _world_to_minimap(_marker_world)
+			if not _is_fullscreen:
+				# On the small minimap, clamp to the map edge like the other
+				# pointers so off-screen markers stay readable on the border.
+				_marker_center = _clamp_to_map(_marker_center)
+			_marker.position = _marker_center - (_marker.size * _marker.scale * 0.5)
 	if _marker_line != null and is_instance_valid(_marker_line):
-		_marker_line.visible = show
-	if not show:
-		return
-	_marker_center = _world_to_minimap(_marker_world)
-	if not _is_fullscreen:
-		# On the small minimap, clamp to the map edge like the other pointers so
-		# off-screen markers stay readable on the border.
-		var mm_size: Vector2 = minimap_container.size
-		_marker_center = Vector2(
-			clampf(_marker_center.x, 0.0, mm_size.x),
-			clampf(_marker_center.y, 0.0, mm_size.y)
-		)
-	_marker.position = _marker_center - (_marker.size * _marker.scale * 0.5)
-	if _marker_line != null and is_instance_valid(_marker_line):
+		_marker_line.visible = true
 		_marker_line.queue_redraw()
+
+
+## Clamps a minimap-local point to the map rect so a guide line stays on the
+## minimap instead of running off into the HUD.
+func _clamp_to_map(point: Vector2) -> Vector2:
+	var mm_size: Vector2 = minimap_container.size
+	return Vector2(clampf(point.x, 0.0, mm_size.x), clampf(point.y, 0.0, mm_size.y))
 
 
 func _draw_marker_line() -> void:
 	if _marker_line == null or not is_instance_valid(_marker_line):
 		return
-	if not _marker_set:
-		return
-	var from := _marker_center
-	var to := _player_map_pixel
+	# White dotted guide from the player to the map centre (world 0,0), so the
+	# safe zone direction is always readable.
+	var origin_center := _clamp_to_map(_world_to_minimap(Vector3.ZERO))
+	_draw_dotted_line(_player_map_pixel, origin_center, SAFE_ZONE_LINE_COLOR)
+	# Yellow dotted line from the tap marker back to the player.
+	if _marker_set:
+		_draw_dotted_line(_marker_center, _player_map_pixel, MARKER_LINE_COLOR)
+
+
+func _draw_dotted_line(from: Vector2, to: Vector2, color: Color) -> void:
 	var delta := to - from
 	var dist := delta.length()
 	if dist < MARKER_LINE_DOT_SPACING:
@@ -790,7 +796,7 @@ func _draw_marker_line() -> void:
 		_marker_line.draw_circle(
 			from + dir * (float(i) * MARKER_LINE_DOT_SPACING),
 			MARKER_LINE_DOT_RADIUS,
-			MARKER_LINE_COLOR
+			color
 		)
 
 
