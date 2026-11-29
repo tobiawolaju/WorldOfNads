@@ -108,6 +108,20 @@ var _mouse_dragging: bool = false
 var _mouse_drag_start: Vector2 = Vector2.ZERO
 var _close_button: TextureButton = null
 
+## Tap marker on the expanded map: a yellow icon that stays on the tapped spot,
+## joined to the player pointer by a dotted yellow line.
+const MARKER_LINE_COLOR := Color(1, 1, 0, 1)
+const MARKER_LINE_DOT_RADIUS := 2.0
+const MARKER_LINE_DOT_SPACING := 7.0
+## A press that travels further than this is a pan, not a marker tap.
+const MARKER_TAP_MAX_TRAVEL := 8.0
+var _marker: TextureRect = null
+var _marker_line: Control = null
+var _marker_world: Vector3 = Vector3.ZERO
+var _marker_set: bool = false
+var _marker_center: Vector2 = Vector2.ZERO
+var _player_map_pixel: Vector2 = Vector2.ZERO
+
 ## Fullscreen "shade": the shde ColorRect in the HUD fades in behind the map
 ## while it is expanded, and fades back out when the map is closed.
 @export var shade_overlay: CanvasItem
@@ -133,6 +147,7 @@ func _ready() -> void:
 
 	_ensure_pointer_overflow()
 	_resolve_expanded_chrome()
+	_setup_marker()
 
 	# Center the pointer automatically
 	_setup_pointer(player_pointer)
@@ -216,10 +231,13 @@ func _input(event: InputEvent) -> void:
 				_pinch_gesture_used = false
 				_single_touch_moved = false
 				get_viewport().set_input_as_handled()
-				# Close only when tapping outside the map (edges/shade). Inside the
-				# map is reserved for pinch-zoom and pan.
-				if not was_pinch and not moved and not _is_point_on_map(release_pos):
-					_set_fullscreen(false)
+				# Tapping inside the map drops the marker; tapping outside
+				# (edges/shade) closes the expanded map.
+				if not was_pinch and not moved:
+					if _is_point_on_map(release_pos):
+						_place_marker_at_screen(release_pos)
+					else:
+						_set_fullscreen(false)
 				return
 			get_viewport().set_input_as_handled()
 			return
@@ -262,7 +280,13 @@ func _input(event: InputEvent) -> void:
 					_mouse_drag_start = event.position
 					get_viewport().set_input_as_handled()
 			else:
+				var was_tap: bool = (
+					_mouse_dragging
+					and event.position.distance_to(_mouse_drag_start) <= MARKER_TAP_MAX_TRAVEL
+				)
 				_mouse_dragging = false
+				if was_tap and _is_point_on_map(event.position):
+					_place_marker_at_screen(event.position)
 				get_viewport().set_input_as_handled()
 			return
 
@@ -341,6 +365,7 @@ func _set_fullscreen(expanded: bool) -> void:
 		_mouse_dragging = false
 	_apply_expanded_chrome(_is_fullscreen)
 	_update_bus_path_overlay()
+	_update_marker()
 	if _close_button != null and is_instance_valid(_close_button):
 		_close_button.visible = _is_fullscreen
 
@@ -535,8 +560,9 @@ func _process(_delta: float) -> void:
 	background_texture.position = target_pos
 
 	# Player pointer sits on the player's actual pixel.
+	var player_px = target_pos + pixel_pos_on_scaled
+	_player_map_pixel = player_px
 	if player_pointer:
-		var player_px = target_pos + pixel_pos_on_scaled
 		player_pointer.position = player_px - (player_pointer.size * 0.5)
 
 	# Rotate player pointer
@@ -561,6 +587,8 @@ func _process(_delta: float) -> void:
 
 	if show_bus_path:
 		_update_bus_path_overlay()
+
+	_update_marker()
 
 func _get_world_uv(world_pos: Vector3) -> Vector2:
 	var world_size = GameManager.minimap_world_size
@@ -702,6 +730,84 @@ func _setup_pointer(pointer: TextureRect) -> void:
 	_update_pointer_label(pointer, "")
 
 
+## Resolve the marker node the HUD scene provides and build the dotted line
+## that joins it to the player pointer.
+func _setup_marker() -> void:
+	_marker = get_node_or_null("mrker") as TextureRect
+	if _marker == null:
+		_marker = get_node_or_null("Marker") as TextureRect
+	if _marker != null:
+		_marker.pivot_offset = Vector2.ZERO
+		_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_marker.visible = false
+	_marker_line = Control.new()
+	_marker_line.name = "MarkerLine"
+	_marker_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marker_line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_marker_line.z_index = 9 # Below the pointers (10/11), above the map layers.
+	_marker_line.visible = false
+	_marker_line.draw.connect(_draw_marker_line)
+	minimap_container.add_child(_marker_line)
+
+
+func _update_marker() -> void:
+	if _marker == null or not is_instance_valid(_marker):
+		return
+	var show: bool = _is_fullscreen and _marker_set
+	_marker.visible = show
+	if _marker_line != null and is_instance_valid(_marker_line):
+		_marker_line.visible = show
+	if not show:
+		return
+	_marker_center = _world_to_minimap(_marker_world)
+	_marker.position = _marker_center - (_marker.size * _marker.scale * 0.5)
+	if _marker_line != null and is_instance_valid(_marker_line):
+		_marker_line.queue_redraw()
+
+
+func _draw_marker_line() -> void:
+	if _marker_line == null or not is_instance_valid(_marker_line):
+		return
+	if not _marker_set or not _is_fullscreen:
+		return
+	var from := _marker_center
+	var to := _player_map_pixel
+	var delta := to - from
+	var dist := delta.length()
+	if dist < MARKER_LINE_DOT_SPACING:
+		return
+	var dir := delta / dist
+	var dots := int(dist / MARKER_LINE_DOT_SPACING)
+	for i in dots + 1:
+		_marker_line.draw_circle(
+			from + dir * (float(i) * MARKER_LINE_DOT_SPACING),
+			MARKER_LINE_DOT_RADIUS,
+			MARKER_LINE_COLOR
+		)
+
+
+## Converts a screen-space tap into a world position and stores it as the
+## marker, clamped to the map so it cannot land off the snapshot.
+func _place_marker_at_screen(screen_pos: Vector2) -> void:
+	if background_texture == null or not is_instance_valid(background_texture):
+		return
+	var bg_size := background_texture.size
+	if bg_size.x <= 0.0 or bg_size.y <= 0.0:
+		return
+	var local := minimap_container.get_global_transform().affine_inverse() * screen_pos
+	var uv := (local - background_texture.position) / bg_size
+	uv = uv.clamp(Vector2.ZERO, Vector2.ONE)
+	var world_size := GameManager.minimap_world_size
+	var origin := GameManager.minimap_origin
+	_marker_world = Vector3(
+		origin.x + (uv.x - 0.5) * world_size.x,
+		0.0,
+		origin.y + (uv.y - 0.5) * world_size.y
+	)
+	_marker_set = true
+	_update_marker()
+
+
 func _sync_pointer_labels() -> void:
 	_update_pointer_label(chicken_pointer, "Chicken")
 	_update_pointer_label(lootbox_pointer, "Lootbox")
@@ -746,7 +852,7 @@ func _style_pointer_label(lbl: Label, pointer: TextureRect) -> void:
 	# inverse of the label scale to keep the same visual proportions.
 	var inv := 1.0 / POINTER_LABEL_SCALE
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(1, 1, 1, 0.95)
+	bg.bg_color = Color(0.792, 0.325, 1.0, 0.949)
 	bg.content_margin_left = POINTER_LABEL_MARGIN_X * inv
 	bg.content_margin_right = POINTER_LABEL_MARGIN_X * inv
 	bg.content_margin_top = POINTER_LABEL_MARGIN_Y * inv
