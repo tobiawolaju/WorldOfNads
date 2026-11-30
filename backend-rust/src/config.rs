@@ -57,6 +57,10 @@ pub const ROUND_END_GRACE_MS: u64 = 2_000;
 
 // Movement validation.
 pub const MAX_PLAYER_SPEED: f64 = 12.0;
+pub const GRAB_RANGE: f64 = 3.0;
+pub const GRAB_COOLDOWN_MS: i64 = 1500;
+pub const GRAB_SLOW_MS: i64 = 2000;
+pub const GRAB_SLOW_FACTOR: f64 = 0.45;
 pub const MAX_PLAYER_VERTICAL_SPEED: f64 = 36.0;
 pub const MAX_THROW_IMPULSE: f64 = 8.0;
 pub const CHICKEN_GRAVITY: f64 = 14.0;

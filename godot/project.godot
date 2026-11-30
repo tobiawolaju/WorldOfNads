@@ -26,6 +26,7 @@ GameManager="*uid://ypqfq50ulbig"
 AuthManager="*res://auth/AuthManager.gd"
 FxWarmup="*res://autoload/FxWarmup.gd"
 DeviceOptimizer="*res://autoload/DeviceOptimizer.gd"
+Audio="*res://autoload/Audio.gd"
 
 [display]
 
@@ -35,6 +36,16 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 window/vsync/vsync_mode=0
+
+[importer_defaults]
+
+texture={
+"compress/high_quality": false,
+"compress/lossy_quality": 0.5,
+"compress/mode": 2,
+"mipmaps/generate": false,
+"process/size_limit": 0
+}
 
 [input]
 

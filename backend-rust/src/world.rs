@@ -62,6 +62,9 @@ pub struct Player {
     // reward tick only fires once per second, so crediting `FIXED_DT` per tick
     // would make a "60 second" hold take 20 real minutes.
     pub possession_since_ms: Option<i64>,
+    /// Server-authoritative grab/slow effect applied by another player.
+    pub slowed_until_ms: i64,
+    pub last_grab_at_ms: i64,
 }
 
 #[derive(Clone)]
@@ -275,6 +278,8 @@ impl Room {
             accumulated_possession: 0.0,
             is_current_holder: false,
             possession_since_ms: None,
+            slowed_until_ms: 0,
+            last_grab_at_ms: 0,
         };
         self.players.insert(id.to_string(), player);
         self.update_player_cell_index(id);
@@ -608,7 +613,8 @@ impl Room {
         let dy = ny - player.y;
         let dz = nz - player.z;
         let step_scale = elapsed.max(FIXED_DT);
-        let max_horizontal = MAX_PLAYER_SPEED * step_scale * if is_sliding { 1.75 } else { 1.0 };
+        let slow_factor = if player.slowed_until_ms > now { GRAB_SLOW_FACTOR } else { 1.0 };
+        let max_horizontal = MAX_PLAYER_SPEED * slow_factor * step_scale * if is_sliding { 1.75 } else { 1.0 };
         let max_vertical = MAX_PLAYER_VERTICAL_SPEED * step_scale;
 
         let horizontal_dist = (dx * dx + dz * dz).sqrt();
@@ -708,6 +714,39 @@ impl Room {
     /// A carried item was USED. Power-ups and weapons are both re-rolled to a new
     /// spot so the item stays findable; a weapon is spent when its last charge
     /// goes, a power-up when it is activated.
+    /// Server-authoritative grab: slows the target player's movement for a short time.
+    pub fn grab_request(&mut self, attacker_id: &str, target_id: &str, now: i64) {
+        if !self.match_running || attacker_id == target_id {
+            return;
+        }
+        let (ax, ay, az, attacker_ok) = match self.players.get(attacker_id) {
+            Some(p) if p.orphaned_at.is_none() && now - p.last_grab_at_ms >= GRAB_COOLDOWN_MS => (p.x, p.y, p.z, true),
+            _ => return,
+        };
+        if !attacker_ok {
+            return;
+        }
+        let (tx, ty, tz, target_ok) = match self.players.get(target_id) {
+            Some(p) if p.orphaned_at.is_none() => (p.x, p.y, p.z, true),
+            _ => return,
+        };
+        if !target_ok {
+            return;
+        }
+        let dx = ax - tx;
+        let dy = ay - ty;
+        let dz = az - tz;
+        if dx * dx + dy * dy + dz * dz > GRAB_RANGE * GRAB_RANGE {
+            return;
+        }
+        if let Some(attacker) = self.players.get_mut(attacker_id) {
+            attacker.last_grab_at_ms = now;
+        }
+        if let Some(target) = self.players.get_mut(target_id) {
+            target.slowed_until_ms = target.slowed_until_ms.max(now + GRAB_SLOW_MS);
+        }
+    }
+
     pub fn use_request(&mut self, id: &str, item_id: &str) {
         let is_power_up = POWER_UP_IDS.iter().any(|x| *x == item_id);
         let is_weapon = WEAPON_IDS.iter().any(|x| *x == item_id);
@@ -1536,6 +1575,7 @@ fn encode_player(player: &Player) -> PlayerNet {
         ps: player.accumulated_possession.floor() as i64,
         act: player.action,
         aseq: player.action_seq,
+        sl: (player.slowed_until_ms - now_ms()).max(0),
         u: None,
     }
 }

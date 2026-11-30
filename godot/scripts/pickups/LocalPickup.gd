@@ -53,7 +53,7 @@ const POWER_UP_LABELS := {
 const POWER_UP_COLORS := {
 	PowerUpMode.SPEED_BURST: Color(0.25, 0.55, 1.0), # blue
 	PowerUpMode.TWIN: Color(0.45, 0.8, 0.4), # green
-	PowerUpMode.SMOKE_GRENADE: Color(1.0, 0.85, 0.15), # yellow
+	PowerUpMode.SMOKE_GRENADE: Color(0.7333333, 0.5607843, 0.9372549), # #bb8fef
 	PowerUpMode.MEGA_LEAP: Color(0.65, 0.3, 1.0), # purple
 	PowerUpMode.CHICKEN: Color(0.98, 0.8, 0.3), # gold
 	PowerUpMode.LOOTBOX: Color(0.35, 0.68, 1.0), # blue

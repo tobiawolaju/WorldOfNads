@@ -14,10 +14,12 @@ type ReferralPlaceholderProps = {
   };
 };
 
+const SITE_URL = (import.meta.env.VITE_SITE_URL || "https://worldofnads.vercel.app").replace(/\/+$/, "");
+
 const ReferralPlaceholder: React.FC<ReferralPlaceholderProps> = ({ showAsPopup = false, onClose, data }) => {
   const referralLink = data?.refCode
-    ? `https://worldofnads.xyz/waitlist?ref=${data.refCode}`
-    : "https://worldofnads.xyz/waitlist";
+    ? `${SITE_URL}/waitlist?ref=${data.refCode}`
+    : `${SITE_URL}/waitlist`;
 
   const copyLink = async () => {
     try {

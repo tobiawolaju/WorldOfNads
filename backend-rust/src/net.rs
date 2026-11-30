@@ -1089,6 +1089,11 @@ async fn handle_client_message(handle: &RoomHandle, player_id: &str, conn_id: u6
                 room.pickup_request(player_id, item_id, now_ms());
             }
         }
+        "grab_request" => {
+            if let Some(target_id) = data.get("target_id").and_then(|v| v.as_str()) {
+                room.grab_request(player_id, target_id, now_ms());
+            }
+        }
         "use_request" => {
             if let Some(item_id) = data.get("item_id").and_then(|v| v.as_str()) {
                 room.use_request(player_id, item_id);

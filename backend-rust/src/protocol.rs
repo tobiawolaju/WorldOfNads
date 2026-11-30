@@ -147,6 +147,9 @@ pub struct PlayerNet {
     /// The shooter's monotonic action counter, so every client replays a given
     /// action exactly once (a repeat of the same snapshot must not restart it).
     pub aseq: i64,
+    /// Remaining slow/grab effect in milliseconds (0 when not slowed).
+    #[serde(default)]
+    pub sl: i64,
     /// Username is only present in full snapshots.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub u: Option<String>,

@@ -116,6 +116,8 @@ func _on_body_exited(body: Node3D) -> void:
 	if _is_climber(body):
 		_occupied = true
 		set_physics_process(true)
+	if body.has_method("clear_climb_offer"):
+		body.call("clear_climb_offer", self)
 	if body.has_method("end_climb"):
 		body.call("end_climb", self, false, vault_on_exit)
 
@@ -141,7 +143,10 @@ func _try_attach(body: Node3D) -> void:
 	var normal := face_normal_for(body)
 	if normal.length_squared() < 0.0001:
 		return
-	body.call("begin_climb", self, normal)
+	if body.has_method("offer_climb"):
+		body.call("offer_climb", self, normal)
+	else:
+		body.call("begin_climb", self, normal)
 
 ## Outward normal of the face this player is standing against (horizontal, points
 ## back at the player). Vector3.ZERO means "no climbable face here" — a roof, the

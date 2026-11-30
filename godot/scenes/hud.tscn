@@ -10,6 +10,7 @@
 [ext_resource type="Script" uid="uid://smygpuu7lbkh" path="res://scripts/ui/compassbar.gd" id="7_mphia"]
 [ext_resource type="Texture2D" uid="uid://hdhbnox5e2d0" path="res://assets/img/point.webp" id="8_gltyx"]
 [ext_resource type="Script" uid="uid://cty6onrl4lub0" path="res://scripts/ui/fps_label.gd" id="8_mphia"]
+[ext_resource type="Texture2D" uid="uid://ccgocjs5rb0gf" path="res://assets/img/ui/point3.png" id="9_mgfyp"]
 [ext_resource type="Script" uid="uid://ck48kng5wgpmf" path="res://scripts/ui/joystick.gd" id="9_mphia"]
 [ext_resource type="Texture2D" uid="uid://dvgw48ivoojhm" path="res://assets/img/blank.png" id="9_qkknv"]
 [ext_resource type="Script" uid="uid://w2b7i7280yyw" path="res://scripts/ui/buttons.gd" id="10_mphia"]
@@ -23,6 +24,7 @@
 [ext_resource type="FontFile" uid="uid://y4skjn4e2mya" path="res://assets/fonts/font2.ttf" id="15_ptr5m"]
 [ext_resource type="Texture2D" uid="uid://b4672bxcnnqg3" path="res://assets/img/ui/jump1x.png" id="15_qpprf"]
 [ext_resource type="Script" uid="uid://dhnpfn43cfci0" path="res://scripts/ui/bus_path_overlay.gd" id="16_bus_path"]
+[ext_resource type="Script" path="res://scripts/ui/countdown_pulse.gd" id="17_countdown_pulse"]
 [ext_resource type="Texture2D" uid="uid://b1dshb0rdnrg1" path="res://assets/img/energy.png" id="21_gltyx"]
 [ext_resource type="Texture2D" uid="uid://ceofg5yk6faak" path="res://assets/img/gem.png" id="22_mgfyp"]
 [ext_resource type="Texture2D" uid="uid://ceofg5yk6lkbk" path="res://assets/img/mon.png" id="23_ptr5m"]
@@ -229,7 +231,7 @@ auto_lock_forward_min_strength = 0.25
 auto_lock_north_distance_multiplier = 3.5
 disable_joystick_lock = true
 keep_locked_position_on_resize = false
-ignore_edge_margin = 60.0
+ignore_edge_margin = 120.0
 auto_hide_on_release = true
 joy_lock = NodePath("../JoyLock")
 
@@ -282,8 +284,8 @@ lootbox_pointer = NodePath("LootBoxPointer")
 pickup_pointer = NodePath("PickupsPointer")
 storm_overlay = NodePath("StormOverlay")
 bus_path_overlay = NodePath("BusPath")
-bus_path_color = Color(0.21568628, 0, 0.69803923, 1)
-bus_path_width = 10.0
+bus_path_color = Color(0.6260149, 0.65642667, 1, 1)
+bus_path_width = 5.0
 shade_overlay = NodePath("../../../../shde")
 
 [node name="ColorRect" type="ColorRect" parent="CanvasLayer/BoxContainer/Node2/Minimap" unique_id=123456789]
@@ -346,23 +348,43 @@ offset_right = 29.627655
 offset_bottom = 9.299011
 grow_horizontal = 2
 grow_vertical = 2
-scale = Vector2(-1, 1)
+scale = Vector2(-1, 1.4)
 texture = ExtResource("8_gltyx")
 expand_mode = 1
 stretch_mode = 4
 flip_v = true
 
+[node name="mrker" type="TextureRect" parent="CanvasLayer/BoxContainer/Node2/Minimap" unique_id=1635800991]
+modulate = Color(1, 1, 0, 1)
+z_index = 10
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = 9.627655
+offset_top = -10.700989
+offset_right = 29.627655
+offset_bottom = 9.299011
+grow_horizontal = 2
+grow_vertical = 2
+scale = Vector2(-0.75, 0.75)
+texture = ExtResource("9_mgfyp")
+expand_mode = 1
+stretch_mode = 4
+flip_v = true
+
 [node name="ChickenPointer" type="TextureRect" parent="CanvasLayer/BoxContainer/Node2/Minimap" unique_id=1952187711]
-visible = false
 show_behind_parent = true
 z_index = 11
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(24, 24)
 layout_mode = 0
 offset_left = 43.0
 offset_top = 42.0
 offset_right = 61.0
 offset_bottom = 60.0
-scale = Vector2(2, 2)
 texture = ExtResource("6_gltyx")
 expand_mode = 1
 stretch_mode = 4
@@ -374,8 +396,6 @@ offset_right = 40.0
 offset_bottom = 23.0
 
 [node name="LootBoxPointer" type="TextureRect" parent="CanvasLayer/BoxContainer/Node2/Minimap" unique_id=146359137]
-visible = false
-modulate = Color(0.9137255, 0.08235294, 1, 1)
 z_index = 11
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 0
@@ -383,7 +403,6 @@ offset_left = 44.999996
 offset_top = 46.0
 offset_right = 62.999996
 offset_bottom = 64.0
-scale = Vector2(1.8, 1.8)
 texture = ExtResource("6_gltyx")
 expand_mode = 1
 stretch_mode = 4
@@ -395,7 +414,6 @@ offset_bottom = 23.0
 
 [node name="PickupsPointer" type="TextureRect" parent="CanvasLayer/BoxContainer/Node2/Minimap" unique_id=259660790]
 visible = false
-modulate = Color(1, 0.54509807, 0.7647059, 1)
 z_index = 11
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 0
@@ -403,7 +421,6 @@ offset_left = 49.39999
 offset_top = 50.400013
 offset_right = 67.399994
 offset_bottom = 68.40001
-scale = Vector2(1.2, 1.2)
 texture = ExtResource("6_gltyx")
 expand_mode = 1
 stretch_mode = 4
@@ -414,7 +431,6 @@ offset_right = 40.0
 offset_bottom = 23.0
 
 [node name="TextureRect" type="TextureRect" parent="CanvasLayer/BoxContainer/Node2" unique_id=248207393]
-modulate = Color(1, 1, 1, 0.29411766)
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
@@ -440,7 +456,8 @@ size_flags_vertical = 4
 
 [node name="Countdown" type="Label" parent="CanvasLayer/BoxContainer/Node2/BoxContainer" unique_id=1849541613]
 layout_mode = 2
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.44313726)
+script = ExtResource("17_countdown_pulse")
+theme_override_colors/font_shadow_color = Color(0.5318954, 6.2329323e-06, 0.3624405, 0.44313726)
 theme_override_fonts/font = ExtResource("3_apjy4")
 theme_override_font_sizes/font_size = 16
 text = "Searching for Server"
@@ -725,14 +742,14 @@ vertical_alignment = 1
 
 [node name="XPstream" type="Label" parent="." unique_id=2087879689]
 layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 36.0
-offset_top = -29.0
-offset_right = 119.0
-offset_bottom = -13.0
-grow_vertical = 0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -62.0
+offset_top = 51.0
+offset_right = -38.0
+offset_bottom = 67.0
+grow_horizontal = 0
 theme_override_colors/font_color = Color(1, 1, 0, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.09803922)
 theme_override_constants/shadow_offset_x = -5
@@ -741,7 +758,7 @@ theme_override_constants/outline_size = 0
 theme_override_constants/shadow_outline_size = 0
 theme_override_fonts/font = ExtResource("3_apjy4")
 theme_override_font_sizes/font_size = 15
-text = "Your Xp stream"
+text = "0.00"
 horizontal_alignment = 2
 
 [node name="TextureRect2" type="TextureRect" parent="XPstream" unique_id=1808030459]
@@ -757,10 +774,14 @@ texture = ExtResource("21_gltyx")
 
 [node name="MONstream" type="Label" parent="." unique_id=366851244]
 layout_mode = 1
-offset_left = 55.0
-offset_top = 155.0
-offset_right = 179.0
-offset_bottom = 175.0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -129.0
+offset_top = 51.0
+offset_right = -97.0
+offset_bottom = 71.0
+grow_horizontal = 0
 theme_override_colors/font_color = Color(0.4392157, 0.023529412, 0.99607843, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.14901961)
 theme_override_constants/shadow_offset_x = -5
@@ -769,7 +790,7 @@ theme_override_constants/outline_size = 0
 theme_override_constants/shadow_outline_size = 0
 theme_override_fonts/font = ExtResource("3_apjy4")
 theme_override_font_sizes/font_size = 20
-text = "Your MON stream"
+text = "0.00"
 horizontal_alignment = 2
 
 [node name="TextureRect2" type="TextureRect" parent="MONstream" unique_id=2005679997]
@@ -784,10 +805,14 @@ texture = ExtResource("22_mgfyp")
 
 [node name="PrizePool" type="Label" parent="." unique_id=1341296255]
 layout_mode = 1
-offset_left = 53.0
-offset_top = 187.0
-offset_right = 160.0
-offset_bottom = 207.0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -200.0
+offset_top = 51.0
+offset_right = -168.0
+offset_bottom = 71.0
+grow_horizontal = 0
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.14901961)
 theme_override_constants/shadow_offset_x = -5
 theme_override_constants/shadow_offset_y = 5
@@ -795,7 +820,7 @@ theme_override_constants/outline_size = 0
 theme_override_constants/shadow_outline_size = 0
 theme_override_fonts/font = ExtResource("3_apjy4")
 theme_override_font_sizes/font_size = 20
-text = "Total MON pool"
+text = "0.00"
 horizontal_alignment = 2
 
 [node name="TextureRect2" type="TextureRect" parent="PrizePool" unique_id=671757545]

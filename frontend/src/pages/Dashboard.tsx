@@ -303,7 +303,7 @@ export default function Dashboard() {
     return currentLvl;
   }, [xp]);
 
-  const [tab, setTab] = useState<"events" | "rewards" | "store">("events");
+  const [tab, setTab] = useState<"events" | "achievements" | "store">("events");
   const [filter, setFilter] = useState<"upcoming" | "live" | "completed">("live");
   const [storeFilter, setStoreFilter] = useState<"all" | "common" | "rare" | "epic" | "legendary">("all");
 
@@ -379,7 +379,7 @@ export default function Dashboard() {
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const navigationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const pendingAutoScrollToLive = useRef<boolean>(true);
-  const previousTab = useRef<"events" | "rewards" | "store">("events");
+  const previousTab = useRef<"events" | "achievements" | "store">("events");
 
   const clearPlayTimers = () => {
     if (intervalRef.current) {
@@ -926,7 +926,7 @@ export default function Dashboard() {
   const bgTransitionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    const tabOrder: Array<"events" | "rewards" | "store"> = ["events", "rewards", "store"];
+    const tabOrder: Array<"events" | "achievements" | "store"> = ["events", "achievements", "store"];
     let direction: "right" | "left" = "right";
 
     if (previousTabRef.current !== tab) {
@@ -1147,7 +1147,7 @@ export default function Dashboard() {
             onJoinMatch={handlePartyJoinMatch}
             onControlsChange={setPartyControls}
             isStoreOpen={tab === "store"}
-            isRewardsOpen={tab === "rewards"}
+            isAchievementsOpen={tab === "achievements"}
           />
         )}
 
@@ -1218,8 +1218,8 @@ export default function Dashboard() {
             <div className={tab === "events" ? "tab active" : "tab"} onClick={() => { setTab("events"); setSelectedMatch(null); setSelectedReward(null); setSelectedStore(null); }}>
             <span className="tab-with-badge">Events</span>
           </div>
-          <div className={tab === "rewards" ? "tab active" : "tab"} onClick={() => { setTab("rewards"); setSelectedMatch(null); setSelectedReward(null); setSelectedStore(null); }}>
-            <span className="tab-with-badge">Rewards</span>
+          <div className={tab === "achievements" ? "tab active" : "tab"} onClick={() => { setTab("achievements"); setSelectedMatch(null); setSelectedReward(null); setSelectedStore(null); }}>
+            <span className="tab-with-badge">Achievements</span>
           </div>
           <div className={tab === "store" ? "tab active" : "tab"} onClick={() => { setTab("store"); setSelectedMatch(null); setSelectedReward(null); setSelectedStore(null); }}>
             <span className="tab-with-badge">
@@ -1308,13 +1308,13 @@ export default function Dashboard() {
               </div>
             )}
 
-            {tab === "rewards" && (
+            {tab === "achievements" && (
               <div className="reward-list">
                 {rewardsError ? (
                   <div className="reward-empty">{rewardsError}</div>
                 ) : rewards.length === 0 ? (
                   <div className="reward-empty">
-                    No rewards yet. Join a match to win some.
+                    No achievements yet. Join a match to earn some.
                   </div>
                 ) : (
                   <>

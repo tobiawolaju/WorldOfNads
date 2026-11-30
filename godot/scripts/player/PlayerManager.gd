@@ -1001,9 +1001,12 @@ func _update_world_state(players_state, is_full := true, quantized := false):
 		if id == player_id:
 			local_skin_name = resolved_skin
 			if players.has(id):
-				players[id].display_name = resolved_name
+				var local_node = players[id]
+				local_node.display_name = resolved_name
 				if skin_changed:
-					_skin_applier.apply_skin(players[id], resolved_skin)
+					_skin_applier.apply_skin(local_node, resolved_skin)
+				if local_node.has_method("set_server_slow_remaining_ms"):
+					local_node.call("set_server_slow_remaining_ms", float(p_state.get("sl", 0)))
 			continue
 
 		var server_pos = Vector3(

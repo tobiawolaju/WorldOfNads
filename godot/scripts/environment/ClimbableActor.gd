@@ -49,7 +49,11 @@ func set_climb_enabled(enabled: bool) -> void:
 	if not enabled and _host != null:
 		# Detach any climber if this actor becomes non-climbable.
 		for body in overlapping:
-			if body != null and is_instance_valid(body) and body.has_method("end_climb"):
+			if body == null or not is_instance_valid(body):
+				continue
+			if body.has_method("clear_climb_offer"):
+				body.call("clear_climb_offer", _host)
+			if body.has_method("end_climb"):
 				body.call("end_climb", _host, false, false)
 
 
@@ -64,7 +68,11 @@ func _on_body_entered(body: Node3D) -> void:
 
 
 func _on_body_exited(body: Node3D) -> void:
-	if body != null and body.has_method("end_climb") and _host != null:
+	if body == null or _host == null:
+		return
+	if body.has_method("clear_climb_offer"):
+		body.call("clear_climb_offer", _host)
+	if body.has_method("end_climb"):
 		body.call("end_climb", _host, false, vault_on_exit)
 
 
@@ -87,7 +95,10 @@ func _try_attach(player: Node3D) -> void:
 	var normal := _face_normal_for(player)
 	if normal.length_squared() < 0.0001:
 		return
-	player.call("begin_climb", _host, normal)
+	if player.has_method("offer_climb"):
+		player.call("offer_climb", _host, normal)
+	else:
+		player.call("begin_climb", _host, normal)
 
 
 func _face_normal_for(player: Node3D) -> Vector3:

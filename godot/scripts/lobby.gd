@@ -140,6 +140,14 @@ func _cycle_skin() -> void:
 		_skin_applier.apply_skin(local_player, chosen)
 
 func _ready():
+	# Defensive: a stale game-over overlay must never survive into the lobby,
+	# otherwise its full-screen Controls block camera orbit input.
+	var stale_overlay := get_node_or_null("GameoverOverlay")
+	if stale_overlay != null:
+		stale_overlay.queue_free()
+	var hud_node := get_node_or_null("Hud")
+	if hud_node is CanvasItem:
+		(hud_node as CanvasItem).visible = true
 	# World FX host (3D particles + world sounds). Idempotent, so a second call
 	# from a spawn path can never create a duplicate.
 	FX3D_SCRIPT.ensure(self, FX3D_SCENE)

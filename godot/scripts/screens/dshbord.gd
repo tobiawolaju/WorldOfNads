@@ -147,9 +147,9 @@ const C_PIP_ON: Color = Color(0.99215686, 0.8784314, 0.2784314, 1.0)
 const C_PIP_OFF: Color = Color(0.72, 0.72, 0.72, 0.2)
 
 const TAB_EVENTS: String = "events"
-const TAB_REWARDS: String = "rewards"
+const TAB_ACHIEVEMENTS: String = "achievements"
 const TAB_STORE: String = "store"
-const TAB_ORDER := [TAB_EVENTS, TAB_REWARDS, TAB_STORE]
+const TAB_ORDER := [TAB_EVENTS, TAB_ACHIEVEMENTS, TAB_STORE]
 
 const EVENT_STATUSES := ["upcoming", "live", "completed"]
 const STORE_TIERS := ["all", "common", "rare", "epic", "legendary"]
@@ -211,9 +211,9 @@ const VARIANT_BORDER_WIDTH: int = 2
 
 @onready var _match_scroll: ScrollContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/MatchScroll") as ScrollContainer
 @onready var _match_cards: HBoxContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/MatchScroll/MatchMargin/MatchCards") as HBoxContainer
-@onready var _reward_scroll: ScrollContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/RewardScroll") as ScrollContainer
-@onready var _reward_list: VBoxContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/RewardScroll/RewardMargin/RewardList") as VBoxContainer
-@onready var _reward_empty: Control = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/RewardScroll/RewardMargin/RewardList/RewardEmpty") as Control
+@onready var _achievement_scroll: ScrollContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/AchievementScroll") as ScrollContainer
+@onready var _achievement_list: VBoxContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/AchievementScroll/AchievementMargin/AchievementList") as VBoxContainer
+@onready var _achievement_empty: Control = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/AchievementScroll/AchievementMargin/AchievementList/AchievementEmpty") as Control
 @onready var _store_scroll: ScrollContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/StoreScroll") as ScrollContainer
 @onready var _store_grid: GridContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/StoreScroll/StoreMargin/StoreGrid") as GridContainer
 @onready var _fade_left: Control = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/Content/FadeLeft") as Control
@@ -448,7 +448,7 @@ func _apply_text_oversampling() -> void:
 # ScrollBar's minimum size to zero, so the bar both disappears and stops eating a
 # strip off the content edge.
 func _hide_scrollbars() -> void:
-	for scroll in [_match_scroll, _reward_scroll, _store_scroll]:
+	for scroll in [_match_scroll, _achievement_scroll, _store_scroll]:
 		if scroll == null:
 			continue
 		for bar in [scroll.get_h_scroll_bar(), scroll.get_v_scroll_bar()]:
@@ -466,7 +466,7 @@ func _connect_chrome() -> void:
 	if _tabs != null:
 		_tab_buttons = {
 			TAB_EVENTS: _tabs.get_node_or_null("TabEvents"),
-			TAB_REWARDS: _tabs.get_node_or_null("TabRewards"),
+			TAB_ACHIEVEMENTS: _tabs.get_node_or_null("TabAchievements"),
 			TAB_STORE: _tabs.get_node_or_null("TabStore"),
 		}
 		for key in _tab_buttons:
@@ -1361,7 +1361,7 @@ func _refresh_all() -> void:
 	_refresh_tabs()
 	_refresh_filters()
 	_refresh_matches()
-	_refresh_rewards()
+	_refresh_achievements()
 	_refresh_store()
 	_refresh_stat_rail()
 	_refresh_skin_preview()
@@ -1703,14 +1703,14 @@ func _center_selected_card_deferred() -> void:
 	_match_scroll.scroll_horizontal = maxi(target_x, 0)
 
 
-func _refresh_rewards() -> void:
-	if _reward_scroll != null:
-		_reward_scroll.visible = tab == TAB_REWARDS
-	if _reward_list == null:
+func _refresh_achievements() -> void:
+	if _achievement_scroll != null:
+		_achievement_scroll.visible = tab == TAB_ACHIEVEMENTS
+	if _achievement_list == null:
 		return
-	if tab == TAB_REWARDS:
-		_fetch_rewards()
-	_render_rewards()
+	if tab == TAB_ACHIEVEMENTS:
+		_fetch_achievements()
+	_render_achievements()
 
 
 # --- rewards tab ---------------------------------------------------------------
@@ -1719,53 +1719,53 @@ func _refresh_rewards() -> void:
 # has committed that money to this player. Rows are newest first, exactly like
 # Dashboard.tsx's Rewards tab.
 
-const REWARD_MAX_ROWS: int = 40
-const REWARD_MONTHS: Array[String] = [
+const ACHIEVEMENT_MAX_ROWS: int = 40
+const ACHIEVEMENT_MONTHS: Array[String] = [
 	"Jan", "Feb", "Mar", "Apr", "May", "Jun",
 	"Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ]
-const REWARD_GOLD: Color = Color(1.0, 0.92156863, 0.23137255, 1.0)
+const ACHIEVEMENT_GOLD: Color = Color(1.0, 0.92156863, 0.23137255, 1.0)
 
-var _rewards: Array[Dictionary] = []
-var _rewards_for: String = ""
-var _rewards_error: String = ""
-var _rewards_loading: bool = false
+var _achievements: Array[Dictionary] = []
+var _achievements_for: String = ""
+var _achievements_error: String = ""
+var _achievements_loading: bool = false
 
 
-func _fetch_rewards() -> void:
+func _fetch_achievements() -> void:
 	# One fetch per player per session: the ledger only changes when a round
 	# settles, and the list is refetched on the next dashboard open.
 	var username := AuthManager.get_username().strip_edges()
-	if username == "" or _rewards_loading or _rewards_for == username:
+	if username == "" or _achievements_loading or _achievements_for == username:
 		return
-	_rewards_loading = true
+	_achievements_loading = true
 	var http := HTTPRequest.new()
 	http.timeout = 15.0
 	add_child(http)
-	http.request_completed.connect(_on_rewards_fetched.bind(http, username))
+	http.request_completed.connect(_on_achievements_fetched.bind(http, username))
 	var err := http.request("%s/api/rewards?username=%s" % [API_BASE, username.uri_encode()])
 	if err != OK:
 		http.queue_free()
-		_rewards_loading = false
-		_rewards_error = "Couldn't load rewards. Check your connection."
-		_render_rewards()
+		_achievements_loading = false
+		_achievements_error = "Couldn't load achievements. Check your connection."
+		_render_achievements()
 
 
-func _on_rewards_fetched(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, http: HTTPRequest, username: String) -> void:
+func _on_achievements_fetched(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, http: HTTPRequest, username: String) -> void:
 	if http != null and is_instance_valid(http):
 		http.queue_free()
-	_rewards_loading = false
+	_achievements_loading = false
 
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-		_rewards_error = "Couldn't load rewards. Check your connection."
+		_achievements_error = "Couldn't load achievements. Check your connection."
 		print("Dshbord: rewards fetch failed (%d %d)." % [result, response_code])
-		_render_rewards()
+		_render_achievements()
 		return
 
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not (parsed is Dictionary) or parsed.get("ok") != true:
-		_rewards_error = "Couldn't load rewards. Check your connection."
-		_render_rewards()
+		_achievements_error = "Couldn't load achievements. Check your connection."
+		_render_achievements()
 		return
 
 	var rows: Array[Dictionary] = []
@@ -1776,46 +1776,46 @@ func _on_rewards_fetched(result: int, response_code: int, _headers: PackedString
 			# change, so a bad row can never take the whole tab down.
 			if entry is Dictionary:
 				rows.append(entry)
-			if rows.size() >= REWARD_MAX_ROWS:
+			if rows.size() >= ACHIEVEMENT_MAX_ROWS:
 				break
 
-	_rewards = rows
-	_rewards_error = ""
-	_rewards_for = username
-	_render_rewards()
+	_achievements = rows
+	_achievements_error = ""
+	_achievements_for = username
+	_render_achievements()
 
 
-func _render_rewards() -> void:
-	if _reward_list == null:
+func _render_achievements() -> void:
+	if _achievement_list == null:
 		return
-	for child in _reward_list.get_children():
-		if child == _reward_empty:
+	for child in _achievement_list.get_children():
+		if child == _achievement_empty:
 			continue
-		_reward_list.remove_child(child)
+		_achievement_list.remove_child(child)
 		child.queue_free()
 
-	if _reward_empty != null:
+	if _achievement_empty != null:
 		var empty_text := "No rewards yet. Join a match to win some."
-		if _rewards_error != "":
-			empty_text = _rewards_error
-		elif _rewards.is_empty() and AuthManager.get_username().strip_edges() == "":
+		if _achievements_error != "":
+			empty_text = _achievements_error
+		elif _achievements.is_empty() and AuthManager.get_username().strip_edges() == "":
 			empty_text = "Sign in to see your rewards."
-		_reward_empty.visible = _rewards.is_empty()
-		var text_node := _reward_empty.get_node_or_null("Text") as Label
+		_achievement_empty.visible = _achievements.is_empty()
+		var text_node := _achievement_empty.get_node_or_null("Text") as Label
 		if text_node != null:
 			text_node.text = empty_text
 
-	if _rewards.is_empty():
+	if _achievements.is_empty():
 		return
-	_reward_list.add_child(_build_reward_summary())
-	for row in _rewards:
-		_reward_list.add_child(_build_reward_card(row))
+	_achievement_list.add_child(_build_reward_summary())
+	for row in _achievements:
+		_achievement_list.add_child(_build_reward_card(row))
 
 
 func _build_reward_summary() -> Control:
 	var total := 0.0
 	var pending := 0.0
-	for row in _rewards:
+	for row in _achievements:
 		var amount := float(row.get("amountMon", 0.0))
 		total += amount
 		if bool(row.get("pending", false)):
@@ -1826,9 +1826,9 @@ func _build_reward_summary() -> Control:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	panel.add_child(column)
-	column.add_child(_reward_label("%.2f MON" % total, 11, REWARD_GOLD))
+	column.add_child(_reward_label("%.2f MON" % total, 11, ACHIEVEMENT_GOLD))
 	column.add_child(_reward_label(
-		"across %d %s" % [_rewards.size(), "reward" if _rewards.size() == 1 else "rewards"],
+		"across %d %s" % [_achievements.size(), "reward" if _achievements.size() == 1 else "rewards"],
 		5,
 		Color(1, 1, 1, 0.7)
 	))
@@ -1849,7 +1849,7 @@ func _build_reward_card(row: Dictionary) -> Control:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 3)
 	column.add_child(line)
-	line.add_child(_reward_label(_reward_amount(row), 9, REWARD_GOLD))
+	line.add_child(_reward_label(_reward_amount(row), 9, ACHIEVEMENT_GOLD))
 	var source := _reward_label(
 		"from %s" % str(row.get("source", "WorldOfNads")),
 		5,
@@ -1911,7 +1911,7 @@ func _reward_date(value: String) -> String:
 	var month := int(pieces[1])
 	if month < 1 or month > 12:
 		return ""
-	return "%d %s %s" % [int(pieces[2]), REWARD_MONTHS[month - 1], pieces[0]]
+	return "%d %s %s" % [int(pieces[2]), ACHIEVEMENT_MONTHS[month - 1], pieces[0]]
 
 
 func _reward_label(text: String, size: int, color: Color) -> Label:
@@ -1928,8 +1928,8 @@ func _reward_style(summary: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	if summary:
 		# `.reward-summary`: the accent plate that totals the list.
-		style.bg_color = Color(REWARD_GOLD.r, REWARD_GOLD.g, REWARD_GOLD.b, 0.14)
-		style.border_color = Color(REWARD_GOLD.r, REWARD_GOLD.g, REWARD_GOLD.b, 0.45)
+		style.bg_color = Color(ACHIEVEMENT_GOLD.r, ACHIEVEMENT_GOLD.g, ACHIEVEMENT_GOLD.b, 0.14)
+		style.border_color = Color(ACHIEVEMENT_GOLD.r, ACHIEVEMENT_GOLD.g, ACHIEVEMENT_GOLD.b, 0.45)
 	else:
 		# `.reward-item`: a translucent card on the panel.
 		style.bg_color = Color(1, 1, 1, 0.08)
@@ -3121,7 +3121,7 @@ func _lobby_bg_texture(match: Dictionary) -> Texture2D:
 func _active_lobby_bg() -> Dictionary:
 	if tab == TAB_STORE:
 		return {"key": "tab:store", "texture": _load_texture(STORE_BG_PATH)}
-	if tab == TAB_REWARDS:
+	if tab == TAB_ACHIEVEMENTS:
 		return {"key": "tab:rewards", "texture": _load_texture(REWARDS_BG_PATH)}
 	var match := _selected_match()
 	var match_id := str(match.get("match_id", selected_match_id))
@@ -3897,7 +3897,7 @@ func _refresh_party_ui() -> void:
 				name_label.text = ""
 		elif str(row.get("kind", "")) == "pending":
 			var invited_name := str(row.get("name", ""))
-			var show_slot := tab != TAB_REWARDS
+			var show_slot := tab != TAB_ACHIEVEMENTS
 			_tween_party_ctrl(slot, not show_slot, dir, 0.82)
 			slot.text = invited_name.substr(0, 2).to_upper()
 			slot.set_meta("slot_kind", "pending")
@@ -3921,7 +3921,7 @@ func _refresh_party_ui() -> void:
 		else:
 			var member_name := str(row.get("name", ""))
 			var ready := bool(row.get("ready", false))
-			var show_slot := tab != TAB_REWARDS
+			var show_slot := tab != TAB_ACHIEVEMENTS
 			_tween_party_ctrl(slot, not show_slot, dir)
 			slot.text = member_name.substr(0, 2).to_upper()
 			slot.set_meta("slot_kind", "member")
@@ -3952,7 +3952,7 @@ func _refresh_party_ui() -> void:
 				name_label.add_theme_color_override("font_color", PARTY_ACCENT if ready else Color(1, 1, 1, 0.9))
 
 	if _party_me_leave != null:
-		_tween_party_ctrl(_party_me_leave, not (has_party and tab != TAB_REWARDS), -1.0)
+		_tween_party_ctrl(_party_me_leave, not (has_party and tab != TAB_ACHIEVEMENTS), -1.0)
 		_party_me_leave.disabled = _party_busy
 
 	_refresh_play_button()

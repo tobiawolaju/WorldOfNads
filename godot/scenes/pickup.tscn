@@ -6,7 +6,7 @@
 [ext_resource type="Shader" uid="uid://bp1wrx1q3xc04" path="res://assets/shaders/glitch.gdshader" id="4_t0qhb"]
 [ext_resource type="Shader" uid="uid://cxucqpu5sumrf" path="res://assets/shaders/grid.gdshader" id="5_hqyie"]
 [ext_resource type="Texture2D" uid="uid://cpxr8331va5kq" path="res://assets/models/supply_drop_box_-_fortnite_0.png" id="6_mj4kx"]
-[ext_resource type="Texture2D" uid="uid://ceofg5yk6faak" path="res://assets/img/gem.png" id="6_ror3w"]
+[ext_resource type="Texture2D" uid="uid://0n1vyqerl0u" path="res://assets/img/chick.png" id="6_ror3w"]
 [ext_resource type="Texture2D" uid="uid://eflq4jdanl1h" path="res://assets/models/supply_drop_box_-_fortnite_1.png" id="7_ror3w"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_oipnb"]
@@ -256,7 +256,6 @@ mesh = SubResource("ArrayMesh_nh6lv")
 
 [node name="powerup" type="Node3D" parent="." unique_id=2112767107]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.148, 0)
-visible = false
 
 [node name="powerup" type="MeshInstance3D" parent="powerup" unique_id=862301191]
 transform = Transform3D(0.5764323, 0, 0.81714493, 0, 1, 0, -0.81714493, 0, 0.5764323, 0, 0.1104306, 0)

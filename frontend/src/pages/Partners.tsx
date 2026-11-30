@@ -42,7 +42,7 @@ const Partners: React.FC = () => {
       playersReached: "0",
       joined: "2026",
       liveMatches: 0,
-      siteUrl: "https://worldofnads.xyz",
+      siteUrl: import.meta.env.VITE_SITE_URL || "https://worldofnads.vercel.app",
     },
   ];
 

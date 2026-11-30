@@ -119,9 +119,10 @@ const MARKER_TAP_MAX_TRAVEL := 8.0
 var _marker: TextureRect = null
 var _marker_line: Control = null
 var _marker_world: Vector3 = Vector3.ZERO
-var _marker_set: bool = false
+var _marker_set: bool = true
 var _marker_center: Vector2 = Vector2.ZERO
 var _player_map_pixel: Vector2 = Vector2.ZERO
+var _chicken_map_pixel: Vector2 = Vector2.ZERO
 
 ## Fullscreen "shade": the shde ColorRect in the HUD fades in behind the map
 ## while it is expanded, and fades back out when the map is closed.
@@ -690,10 +691,18 @@ func _refresh_targets() -> void:
 	if chicken_target == null or not is_instance_valid(chicken_target):
 		if player_manager != null and player_manager.has_method("get_chicken_node"):
 			chicken_target = player_manager.call("get_chicken_node")
+		if chicken_target == null or not is_instance_valid(chicken_target):
+			chicken_target = get_tree().get_first_node_in_group("chicken") as Node3D
+		if chicken_target == null or not is_instance_valid(chicken_target):
+			chicken_target = get_tree().root.find_child("Chicken", true, false) as Node3D
 
 	if lootbox_target == null or not is_instance_valid(lootbox_target):
 		if player_manager != null and player_manager.has_method("get_lootbox_node"):
 			lootbox_target = player_manager.call("get_lootbox_node")
+		if lootbox_target == null or not is_instance_valid(lootbox_target):
+			lootbox_target = get_tree().get_first_node_in_group("lootbox") as Node3D
+		if lootbox_target == null or not is_instance_valid(lootbox_target):
+			lootbox_target = get_tree().root.find_child("LootBox", true, false) as Node3D
 
 	if pickup_pointer:
 		_refresh_pickup_targets()
@@ -740,7 +749,7 @@ func _setup_marker() -> void:
 	if _marker != null:
 		_marker.pivot_offset = Vector2.ZERO
 		_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_marker.visible = false
+		_marker.visible = _marker_set
 	_marker_line = Control.new()
 	_marker_line.name = "MarkerLine"
 	_marker_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -776,10 +785,10 @@ func _clamp_to_map(point: Vector2) -> Vector2:
 func _draw_marker_line() -> void:
 	if _marker_line == null or not is_instance_valid(_marker_line):
 		return
-	# White dotted guide from the player to the map centre (world 0,0), so the
-	# safe zone direction is always readable.
-	var origin_center := _clamp_to_map(_world_to_minimap(Vector3.ZERO))
-	_draw_dotted_line(_player_map_pixel, origin_center, SAFE_ZONE_LINE_COLOR)
+	# White dotted guide from the player to the chicken pointer (or world
+	# 0,0 when the chicken is not available).
+	var guide_target := _chicken_map_pixel if chicken_pointer != null and chicken_pointer.visible else _clamp_to_map(_world_to_minimap(Vector3.ZERO))
+	_draw_dotted_line(_player_map_pixel, guide_target, SAFE_ZONE_LINE_COLOR)
 	# Yellow dotted line from the tap marker back to the player.
 	if _marker_set:
 		_draw_dotted_line(_marker_center, _player_map_pixel, MARKER_LINE_COLOR)
@@ -848,7 +857,7 @@ func _update_pointer_label(pointer: TextureRect, text: String) -> void:
 # Pointer labels render their text at a large font size and are then scaled
 # down, so the glyphs stay crisp instead of being rasterised at ~10px.
 const POINTER_LABEL_FONT_SIZE := 100
-const POINTER_LABEL_SCALE := 0.2
+const POINTER_LABEL_SCALE := 0.15
 const POINTER_LABEL_MARGIN_X := 3.0 # visual pixels
 const POINTER_LABEL_MARGIN_Y := 1.0 # visual pixels
 const POINTER_LABEL_GAP := 1.0 # visual pixels below the pointer
@@ -859,14 +868,14 @@ func _style_pointer_label(lbl: Label, pointer: TextureRect) -> void:
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", font_size)
-	lbl.add_theme_color_override("font_color", Color(0, 0, 0, 1))
+	lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 0.0, 1.0))
 	lbl.add_theme_constant_override("outline_size", 0)
 	lbl.scale = Vector2(POINTER_LABEL_SCALE, POINTER_LABEL_SCALE)
 	# Margins live in the label's unscaled space, so scale them up by the
 	# inverse of the label scale to keep the same visual proportions.
 	var inv := 1.0 / POINTER_LABEL_SCALE
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.792, 0.325, 1.0, 0.949)
+	bg.bg_color = Color(1.0, 0.0, 0.6, 0.949)
 	bg.content_margin_left = POINTER_LABEL_MARGIN_X * inv
 	bg.content_margin_right = POINTER_LABEL_MARGIN_X * inv
 	bg.content_margin_top = POINTER_LABEL_MARGIN_Y * inv
@@ -995,6 +1004,7 @@ func _update_pickup_pointers() -> void:
 func _update_chicken_pointer() -> void:
 	if chicken_target == null or not is_instance_valid(chicken_target):
 		chicken_pointer.visible = false
+		_chicken_map_pixel = Vector2.ZERO
 		_update_pointer_label(chicken_pointer, "Chicken")
 		return
 
@@ -1012,6 +1022,7 @@ func _update_chicken_pointer() -> void:
 	chicken_pointer.visible = true
 	chicken_pointer.position = clamped_pos - half_pointer
 	chicken_pointer.rotation = 0.0
+	_chicken_map_pixel = clamped_pos
 	_update_pointer_label(chicken_pointer, "Chicken")
 
 

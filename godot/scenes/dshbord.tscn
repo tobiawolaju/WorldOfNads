@@ -48,7 +48,7 @@ content_margin_right = 2.0
 content_margin_bottom = 1.0
 bg_color = Color(0, 0, 0, 0)
 
-[sub_resource type="StyleBoxFlat" id="SB_reward_empty"]
+[sub_resource type="StyleBoxFlat" id="SB_achievement_empty"]
 content_margin_left = 5.0
 content_margin_top = 6.0
 content_margin_right = 5.0
@@ -173,7 +173,6 @@ mouse_filter = 2
 color = Color(0.39607844, 0.3254902, 0.78039217, 1)
 
 [node name="LobbyBg" type="Control" parent="CanvasLayer" unique_id=688726421]
-modulate = Color(1, 1, 1, 1)
 clip_contents = true
 layout_mode = 3
 anchor_top = 0.5
@@ -187,7 +186,6 @@ mouse_filter = 2
 
 [node name="Prev" type="TextureRect" parent="CanvasLayer/LobbyBg" unique_id=688726422]
 visible = false
-modulate = Color(1, 1, 1, 1)
 material = SubResource("ShaderMaterial_lobbyfade")
 layout_mode = 0
 anchor_right = 1.0
@@ -199,7 +197,6 @@ expand_mode = 1
 stretch_mode = 6
 
 [node name="Current" type="TextureRect" parent="CanvasLayer/LobbyBg" unique_id=688726423]
-modulate = Color(1, 1, 1, 1)
 material = SubResource("ShaderMaterial_lobbyfade")
 layout_mode = 0
 anchor_right = 1.0
@@ -421,7 +418,7 @@ theme_override_styles/hover = SubResource("SB_empty")
 theme_override_styles/focus = SubResource("SB_empty")
 text = "Events"
 
-[node name="TabRewards" type="Button" parent="CanvasLayer/RightPanel/Margin/Column/TabsMargin/Tabs" unique_id=1179859084]
+[node name="TabAchievements" type="Button" parent="CanvasLayer/RightPanel/Margin/Column/TabsMargin/Tabs" unique_id=1179859084]
 modulate = Color(1, 1, 1, 0.35)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
@@ -431,7 +428,7 @@ theme_override_styles/normal = SubResource("SB_empty")
 theme_override_styles/pressed = SubResource("SB_empty")
 theme_override_styles/hover = SubResource("SB_empty")
 theme_override_styles/focus = SubResource("SB_empty")
-text = "Rewards"
+text = "Achievements"
 
 [node name="TabStore" type="Button" parent="CanvasLayer/RightPanel/Margin/Column/TabsMargin/Tabs" unique_id=2029048495]
 modulate = Color(1, 1, 1, 0.35)
@@ -601,7 +598,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 4
 
-[node name="RewardScroll" type="ScrollContainer" parent="CanvasLayer/RightPanel/Margin/Column/Content" unique_id=1063468396]
+[node name="AchievementScroll" type="ScrollContainer" parent="CanvasLayer/RightPanel/Margin/Column/Content" unique_id=1063468396]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -611,7 +608,7 @@ grow_horizontal = 2
 grow_vertical = 2
 horizontal_scroll_mode = 3
 
-[node name="RewardMargin" type="MarginContainer" parent="CanvasLayer/RightPanel/Margin/Column/Content/RewardScroll" unique_id=1926803608]
+[node name="AchievementMargin" type="MarginContainer" parent="CanvasLayer/RightPanel/Margin/Column/Content/AchievementScroll" unique_id=1926803608]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -620,21 +617,21 @@ theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 4
 theme_override_constants/margin_bottom = 4
 
-[node name="RewardList" type="VBoxContainer" parent="CanvasLayer/RightPanel/Margin/Column/Content/RewardScroll/RewardMargin" unique_id=469561185]
+[node name="AchievementList" type="VBoxContainer" parent="CanvasLayer/RightPanel/Margin/Column/Content/AchievementScroll/AchievementMargin" unique_id=469561185]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 5
 
-[node name="RewardEmpty" type="PanelContainer" parent="CanvasLayer/RightPanel/Margin/Column/Content/RewardScroll/RewardMargin/RewardList" unique_id=1066444258]
+[node name="AchievementEmpty" type="PanelContainer" parent="CanvasLayer/RightPanel/Margin/Column/Content/AchievementScroll/AchievementMargin/AchievementList" unique_id=1066444258]
 layout_mode = 2
-theme_override_styles/panel = SubResource("SB_reward_empty")
+theme_override_styles/panel = SubResource("SB_achievement_empty")
 
-[node name="Text" type="Label" parent="CanvasLayer/RightPanel/Margin/Column/Content/RewardScroll/RewardMargin/RewardList/RewardEmpty" unique_id=1854636103]
+[node name="Text" type="Label" parent="CanvasLayer/RightPanel/Margin/Column/Content/AchievementScroll/AchievementMargin/AchievementList/AchievementEmpty" unique_id=1854636103]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.7)
 theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 6
-text = "No rewards yet. Join a match to win some."
+text = "No achievements yet. Join a match to earn some."
 autowrap_mode = 2
 
 [node name="StoreScroll" type="ScrollContainer" parent="CanvasLayer/RightPanel/Margin/Column/Content" unique_id=124325066]

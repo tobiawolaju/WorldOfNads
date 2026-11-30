@@ -515,6 +515,15 @@ func _show_gameover_overlay() -> void:
 	var current_scene := get_tree().current_scene
 	if current_scene == null:
 		return
+	# The game-over overlay only belongs on the gameplay scene. A stale/late
+	# match_winner event in the lobby must not hide the lobby HUD or add a
+	# full-screen overlay that blocks camera orbit.
+	var scene_path := String(current_scene.scene_file_path)
+	if current_scene.name == "Lobby" or scene_path.ends_with("lobby.tscn"):
+		return
+	var audio := get_node_or_null("/root/Audio")
+	if audio != null and audio.has_method("play_sfx"):
+		audio.call("play_sfx", "match_end")
 
 	var hud := current_scene.get_node_or_null("Hud")
 	if hud is CanvasItem:

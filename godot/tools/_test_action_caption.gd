@@ -65,7 +65,7 @@ func _initialize() -> void:
 	# tints the caption.
 	var smog: Color = LocalPickup.POWER_UP_COLORS[LocalPickup.PowerUpMode.SMOKE_GRENADE]
 	var twin: Color = LocalPickup.POWER_UP_COLORS[LocalPickup.PowerUpMode.TWIN]
-	_check("SMOG is yellow on the pickup", smog.r > 0.9 and smog.g > 0.7 and smog.b < 0.3, str(smog))
+	_check("SMOG is purple on the pickup", smog.r > 0.7 and smog.b > 0.9 and smog.g < 0.7, str(smog))
 	_check("TWIN is green on the pickup", twin.g > twin.r and twin.g > twin.b, str(twin))
 
 	buttons.call("show_power_up", "", Color.WHITE, 0.0)

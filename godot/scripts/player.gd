@@ -21,6 +21,7 @@ const POS_SCALE: float = 100.0
 const ROT_SCALE: float = 1000.0
 const DEFAULT_MAX_JUMP_HEIGHT: float = (JUMP_VELOCITY * JUMP_VELOCITY) / (2.0 * GRAVITY)
 const SLIDE_DURATION: float = 0.8
+const FOOTSTEP_INTERVAL: float = 0.38
 const SLIDE_SPEED_MULTIPLIER: float = 1.7
 const JUMP_BUFFER_TIME: float = 0.12
 const COYOTE_TIME: float = 0.10
@@ -258,6 +259,8 @@ var held_power_up_mode: int = LocalPickup.PowerUpMode.NONE
 var _active_power_up_mode: int = LocalPickup.PowerUpMode.NONE
 ## Seconds left on the running timed power-up.
 var _active_power_up_remaining: float = 0.0
+## Server-authoritative slow remaining (ms), set from network snapshot.
+var _server_slow_remaining_ms: float = 0.0
 ## Total duration of the running timed power-up, for the HUD's progress ring.
 var _active_power_up_duration: float = 0.0
 ## Weapon carried in the left hand (LocalPickup2.WeaponKind), or NONE. Weapons
@@ -377,7 +380,6 @@ var _critical_fall_timer: float = 0.0
 @export var ride_camera_distance: float = 6.0
 ## Lowest pitch allowed while riding. The camera sits further from the pivot
 ## than on foot, so the normal floor would sink it into the ground.
-@export var ride_min_pitch: float = -0.15
 @export_range(0.0, 40.0, 0.5) var dive_ramp_low: float = 15.0 # below this altitude (y) the dive camera blend is fully off
 @export_range(0.0, 200.0, 0.5) var dive_ramp_high: float = 55.0 # at/above this altitude (y) the dive camera blend is full while falling
 @export_range(0.5, 20.0, 0.5) var dive_ramp_speed: float = 5.0 # how quickly the dive blend eases to its target (higher = snappier)
@@ -406,8 +408,6 @@ var _critical_fall_timer: float = 0.0
 @export var joystick_orbit_invert_x: bool = false
 @export var joystick_orbit_invert_y: bool = false
 @export var touch_edge_ignore_margin: float = 32.0 # Ignore touches that START within this many px of a screen edge
-@export var low_pitch_ease_speed: float = 2.5 # While moving below the movement pitch mark, ease pitch up to it (0 = off)
-@export var movement_pitch_raise_fraction: float = 0.25 # While moving, raise the orbital pitch floor to min_pitch + this fraction of the pitch range (1/4: a -0.4..1 range raises the floor from -0.4 to -0.05, almost level, so the camera cannot dip under the map while running)
 @export var swipe_down_threshold: float = 20.0
 @export var swipe_up_threshold: float = 70.0
 @export var swipe_x_tolerance: float = 80.0
@@ -458,17 +458,13 @@ var _camera_retreat_smooth: float = 0.0
 var _camera_retreat_velocity: float = 0.0
 var _zoom_cap_override: float = -1.0 # < 0 means "use the authored max_zoom"
 var _effective_camera_distance: float = 0.0
-# Temporary movement pitch auto-raise. While moving, the pitch floor is eased up
-# to min_pitch + movement_pitch_raise_fraction of the pitch range so the camera
-# near plane never cuts the floor. The raise is temporary: once the player stops
-# moving, the pitch eases back to the angle it had before the raise kicked in.
-var _movement_pitch_ease_active: bool = false
-var _pitch_before_movement_ease: float = -1.0
 @export var max_jump_height: float = DEFAULT_MAX_JUMP_HEIGHT
 var _last_world_y: float = 0.0
 var _airborne_start_y: float = 0.0
 var _was_on_floor: bool = true
 var _slide_timer: float = 0.0
+var _footstep_timer: float = 0.0
+var _fall_sound_player: AudioStreamPlayer3D = null
 var _is_sliding: bool = false
 var _slide_direction: Vector3 = Vector3.ZERO
 var _air_horizontal_velocity: Vector3 = Vector3.ZERO
@@ -488,6 +484,9 @@ var _climb_normal: Vector3 = Vector3.ZERO
 ## Counts down while a jump-off / vault vector is in charge of horizontal velocity.
 var _climb_push_timer: float = 0.0
 var _climb_reattach_cooldown: float = 0.0
+## Intentional climb: nearby climbable offered by ClimbableSurface/Actor; action button grabs it.
+var _climb_offer_surface: Node3D = null
+var _climb_offer_normal: Vector3 = Vector3.ZERO
 
 var _stamina: StaminaComponent = null
 ## PUMP sprint: holding Action while the prompt is idle (PUMP) gives a short
@@ -582,6 +581,10 @@ const DEMO_RECOVERY_RAISE_OFFSET: float = 1.0
 const CAMERA_COLLISION_MARGIN: float = 0.18
 const CAMERA_COLLISION_HOLD_TIME: float = 0.08
 const CAMERA_COLLISION_RECOVERY_SPEED: float = 10.0
+const CAMERA_COLLISION_RADIUS: float = 0.25
+const CAMERA_GROUND_CLEARANCE: float = 0.35
+const CAMERA_GROUND_RAY_UP: float = 4.0
+const CAMERA_GROUND_RAY_DOWN: float = 8.0
 const SPRING_SETTLE_EPSILON: float = 0.0005
 const SPRING_SETTLE_VELOCITY_EPSILON: float = 0.0005
 
@@ -613,6 +616,10 @@ var _slide_requested: bool = false
 var _slide_camera_restore_active: bool = false
 var _camera_ray_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 var _camera_ray_layer_set: bool = false
+var _camera_shape_query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+var _camera_sphere_shape: SphereShape3D = SphereShape3D.new()
+var _camera_ground_ray_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+var _camera_shape_query_ready: bool = false
 var _cached_shader_player_pos: Vector3 = Vector3.INF
 var _cached_chicken_node: RigidBody3D = null
 var _cached_lootbox_node: RigidBody3D = null
@@ -968,9 +975,15 @@ func _refresh_name_label() -> void:
 		resolved_name = player_id.substr(0, 8)
 	name_label.text = resolved_name
 
+func _play_jump_sound() -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio != null and audio.has_method("play_sfx"):
+		audio.call("play_sfx", "jump", {"volume_db": -2.0})
+
 func request_jump() -> void:
 	if not _is_movement_allowed():
 		return
+	_play_jump_sound()
 	if _is_climbing:
 		# Jumping while attached means "let go and push off the face". Flagged here
 		# and consumed on the next physics tick, where the launch vector, the face
@@ -1040,6 +1053,8 @@ func _perform_pickup_request() -> void:
 	# The grab prompt is about to act on the highlighted item: drop the outline
 	# immediately so the click feels responsive.
 	_clear_grab_highlight()
+	if _try_start_climb_offer():
+		return
 	if _try_pickup_local():
 		return
 	if _try_pickup_weapon():
@@ -1111,7 +1126,7 @@ func _input(event: InputEvent) -> void:
 		if active_touches > 0 or DisplayServer.is_touchscreen_available():
 			return
 		cam_rot_y -= event.relative.x * 0.005
-		cam_rot_x = clamp(cam_rot_x + event.relative.y * 0.005, _effective_min_pitch(), max_pitch)
+		cam_rot_x = clamp(cam_rot_x + event.relative.y * 0.005, min_pitch, max_pitch)
 
 	# Mouse Wheel Zoom
 	if event is InputEventMouseButton:
@@ -1204,6 +1219,8 @@ func _physics_process(delta: float) -> void:
 			# Keep aura aimed at camera (throttled internally for perf).
 			_maintain_powerup_visual()
 
+	if _server_slow_remaining_ms > 0.0:
+		_server_slow_remaining_ms = maxf(0.0, _server_slow_remaining_ms - delta * 1000.0)
 	if _smoke_drop_cooldown > 0.0:
 		_smoke_drop_cooldown = maxf(0.0, _smoke_drop_cooldown - delta)
 
@@ -1290,6 +1307,8 @@ func _physics_process(delta: float) -> void:
 		jump_requested_now = _jump_requested or Input.is_action_just_pressed("jump") or Input.is_joy_button_pressed(gamepad_index, JOY_BUTTON_A)
 		_jump_requested = false
 		if movement_allowed and jump_requested_now:
+			if Input.is_action_just_pressed("jump") or (Input.is_joy_button_pressed(gamepad_index, JOY_BUTTON_A) and not _prev_joy_a_pressed):
+				_play_jump_sound()
 			velocity_y = _current_jump_velocity()
 			if not _double_jump_available:
 				_ground_jump_count += 1
@@ -1333,6 +1352,7 @@ func _physics_process(delta: float) -> void:
 	if jump_any_held_or_pressed:
 		_jump_buffer_timer = JUMP_BUFFER_TIME
 		if not is_on_floor() and _double_jump_available and not _double_jump_used and (jump_just_pressed or jump_joy_just_pressed):
+			_play_jump_sound()
 			var jump_velocity := _current_jump_velocity()
 			# Apex time scales with the jump, otherwise the falloff curve runs off the
 			# end of a shorter jump and the double jump never reaches full strength.
@@ -1381,6 +1401,8 @@ func _physics_process(delta: float) -> void:
 	# RUSH: while the burst is active, run at a multiple of the normal speed.
 	if _active_power_up_mode == LocalPickup.PowerUpMode.SPEED_BURST and _active_power_up_remaining > 0.0:
 		speed_to_use *= SPEED_BURST_MULT
+	if _server_slow_remaining_ms > 0.0:
+		speed_to_use *= 0.45
 
 	# --- HEALTH REGEN / RESPAWN ---
 	# Regen is handled by HealthComponent.tick; respawn stays here.
@@ -1446,6 +1468,10 @@ func _physics_process(delta: float) -> void:
 
 	if is_on_floor() and not was_on_floor_before_move:
 		_start_landing_bob(vertical_speed_before_move)
+		if is_local:
+			var audio := get_node_or_null("/root/Audio")
+			if audio != null and audio.has_method("play_sfx"):
+				audio.call("play_sfx", "land")
 		# Landing re-arms the double jump: the earned charge carries over until it is
 		# actually used, so the HUD can show "double available" while grounded.
 		_double_jump_used = false
@@ -1510,6 +1536,7 @@ func _physics_process(delta: float) -> void:
 		_mesh_yaw_velocity = yaw_result[1]
 
 	_handle_animations(move_direction)
+	_tick_footsteps(delta, move_direction)
 	_handle_camera_gamepad(delta)
 	_mirror_twin_decoy()
 
@@ -1575,6 +1602,63 @@ func _frame_ticks(net_active: bool) -> void:
 # ---------------------------------------------------------------------------
 # Climb API (called by scripts/environment/ClimbableSurface.gd)
 # ---------------------------------------------------------------------------
+## Offer a climbable surface to the local player. The action button shows GRAB
+## and climbing only starts when the player presses it intentionally.
+func offer_climb(surface: Node3D, normal: Vector3 = Vector3.ZERO) -> void:
+	if not is_local or surface == null or _is_climbing:
+		return
+	if _is_dead or _is_action_locked() or _is_sliding or _is_riding_bus or not _is_movement_allowed():
+		clear_climb_offer(surface)
+		return
+	if _climb_reattach_cooldown > 0.0:
+		return
+	var resolved := _resolve_climb_normal(surface, normal)
+	if resolved.length_squared() < 0.0001:
+		clear_climb_offer(surface)
+		return
+	_climb_offer_surface = surface
+	_climb_offer_normal = resolved
+
+
+func clear_climb_offer(surface: Node3D = null) -> void:
+	if surface != null and _climb_offer_surface != surface:
+		return
+	_climb_offer_surface = null
+	_climb_offer_normal = Vector3.ZERO
+
+
+func has_climb_offer() -> bool:
+	return _climb_offer_surface != null and is_instance_valid(_climb_offer_surface) and not _is_climbing
+
+
+func _try_start_climb_offer() -> bool:
+	if not has_climb_offer():
+		return false
+	if has_pickable_in_range():
+		return false
+	var surface := _climb_offer_surface
+	var normal := _climb_offer_normal
+	clear_climb_offer()
+	begin_climb(surface, normal)
+	return _is_climbing
+
+
+func _send_remote_grab_request(target: Node) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	if root == null or not "ws" in root or root.ws == null:
+		return
+	if root.ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	var target_id := str(target.get("player_id"))
+	if target_id == "" or target_id == player_id:
+		return
+	root.ws.send(MsgPack.pack({
+		"type": "grab_request",
+		"target_id": target_id
+	}))
+
+
 ## Attach the local player to a climbable surface. `normal` is the surface's own
 ## outward face normal (pointing back at the player); pass Vector3.ZERO and it is
 ## worked out from where the player stands relative to the surface origin.
@@ -1588,6 +1672,7 @@ func begin_climb(surface: Node3D, normal: Vector3 = Vector3.ZERO) -> void:
 	if not _is_movement_allowed() or _climb_reattach_cooldown > 0.0:
 		return
 
+	clear_climb_offer(surface)
 	_is_climbing = true
 	_climb_surface = surface
 	_climb_normal = _resolve_climb_normal(surface, normal)
@@ -1597,6 +1682,11 @@ func begin_climb(surface: Node3D, normal: Vector3 = Vector3.ZERO) -> void:
 		_is_climbing = false
 		_climb_surface = null
 		return
+
+	# Grabbing a remote player is a networked action: ask the server to apply
+	# a short slow debuff so it actually affects their movement.
+	if surface.has_method("is_remote_player") and bool(surface.call("is_remote_player")):
+		_send_remote_grab_request(surface)
 
 	# Weapon actions must not take Hips back while attached: their Hips pose is
 	# half a turn away from the climb clip's and would spin the model to the
@@ -1702,6 +1792,8 @@ func _physics_process_climb(delta: float, input_dir: Vector2) -> void:
 	var jump_joy_just := jump_joy_held and not _prev_joy_a_pressed
 	_prev_joy_a_pressed = jump_joy_held
 	if Input.is_action_just_pressed("jump") or _jump_requested or jump_joy_just:
+		if Input.is_action_just_pressed("jump") or jump_joy_just:
+			_play_jump_sound()
 		_jump_requested = false
 		end_climb(_climb_surface, true)
 		return
@@ -1926,8 +2018,6 @@ func _check_map_recovery() -> void:
 	velocity = Vector3.ZERO
 	velocity_y = 0.0
 	cam_rot_x = clamp(cam_rot_x, min_pitch, max_pitch)
-	_movement_pitch_ease_active = false
-	_pitch_before_movement_ease = -1.0
 	_dive_level = 0.0
 	_landing_fov_kick = 0.0
 	current_animation = "idle"
@@ -2672,6 +2762,9 @@ func _try_drop_smoke_cloud() -> void:
 	var spawn_seed := rng.randi()
 	_spawn_smoke_cloud(drop_position, spawn_seed)
 	_broadcast_fx("smoke", drop_position, spawn_seed, SMOKE_CLOUD_RADIUS)
+	var audio := get_node_or_null("/root/Audio")
+	if audio != null and audio.has_method("play_at"):
+		audio.call("play_at", "smog_drop", drop_position)
 
 
 # Tells the room about a world effect so every other client rebuilds it from the
@@ -2740,6 +2833,10 @@ func _start_timed_power_up(mode: int, duration: float) -> void:
 			"tint", LocalPickup.POWER_UP_COLORS.get(mode, POWERUP_TINT))
 	# Remote clients draw the same aura and, for TWIN, the decoy.
 	_broadcast_powerup(mode, true, duration)
+	if is_local:
+		var audio := get_node_or_null("/root/Audio")
+		if audio != null and audio.has_method("play_sfx"):
+			audio.call("play_sfx", "powerup_activate")
 
 
 # --- POWER-UP VISUAL (aura) ---
@@ -3098,11 +3195,16 @@ func _collect_visible_meshes(node: Node) -> Array[MeshInstance3D]:
 # --- RIDING (local play only) ------------------------------------------------
 ## HUD API: the caption the Action button shows for a vehicle. "RIDE" when a
 ## rideable is close by, "EXIT" while the player is on board, empty otherwise.
+func set_server_slow_remaining_ms(ms: float) -> void:
+	_server_slow_remaining_ms = maxf(0.0, ms)
+
 func get_action_context_caption() -> String:
 	if riding_vehicle != null and is_instance_valid(riding_vehicle):
 		return RIDE_EXIT_CAPTION
 	if _nearest_rideable() != null:
 		return RIDE_CAPTION
+	if has_climb_offer() and not has_pickable_in_range():
+		return "GRAB"
 	return ""
 
 ## Called by the vehicle when the local player climbs in. The vehicle owns the
@@ -3530,6 +3632,14 @@ func die() -> void:
 		return
 	_is_dead = true
 	_respawn_timer = RESPAWN_DELAY
+	if _fall_sound_player != null and is_instance_valid(_fall_sound_player):
+		_fall_sound_player.stop()
+		_fall_sound_player.queue_free()
+		_fall_sound_player = null
+	if is_local:
+		var audio := get_node_or_null("/root/Audio")
+		if audio != null and audio.has_method("play_sfx"):
+			audio.call("play_sfx", "death")
 	
 	# Disable movement and input
 	velocity = Vector3.ZERO
@@ -3614,8 +3724,6 @@ func respawn_at_spawn_point() -> void:
 	# Reset camera
 	cam_rot_x = min_pitch
 	cam_rot_y = deg_to_rad(90.0)
-	_movement_pitch_ease_active = false
-	_pitch_before_movement_ease = -1.0
 	camera_distance_current = camera_distance
 	_camera_base_target_prev = global_transform.origin + Vector3(0, 1.5, 0)
 	_camera_base_target_curr = _camera_base_target_prev
@@ -3763,7 +3871,7 @@ func _handle_camera_gamepad(delta: float) -> void:
 	if abs(rx) > DEADZONE:
 		cam_rot_y -= rx * 0.05 * delta * 60
 	if abs(ry) > DEADZONE:
-		cam_rot_x = clamp(cam_rot_x + ry * 0.05 * delta * 60, _effective_min_pitch(), max_pitch)
+		cam_rot_x = clamp(cam_rot_x + ry * 0.05 * delta * 60, min_pitch, max_pitch)
 
 func _update_dive_level(delta: float) -> void:
 	# Continuous "skydive" camera blend: 0 on the ground, ramping toward 1 while
@@ -3827,97 +3935,84 @@ func _update_camera_collision_logic(delta: float) -> void:
 	if _camera_update_skip_frames < 3:
 		return
 	_camera_update_skip_frames = 0
-	var holding_chicken := _is_local_holding_chicken()
-	var above_12 := global_position.y > 12.0
 	var target_pos: Vector3 = _camera_follow_target
-	var cam_offset: Vector3 = Vector3(_sin_cam_y * _cos_cam_x, _sin_cam_x, _cos_cam_y * _cos_cam_x) * _effective_camera_distance
-	var desired_pos: Vector3 = target_pos + cam_offset
-	if above_12:
-		_camera_collision_hold_timer = 0.0
-		_camera_collision_distance = move_toward(_camera_collision_distance, _effective_camera_distance, delta * CAMERA_COLLISION_RECOVERY_SPEED * 8.0)
-	else:
-		var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-		_camera_ray_query.from = target_pos
-		_camera_ray_query.to = desired_pos
-		if not _camera_ray_layer_set:
-			_camera_ray_query.collision_mask = 1
-			_camera_ray_layer_set = true
-		# Rebuild the exclusion list: this player, the carried chicken and the
-		# vehicle being ridden. The vehicle's own body must not pull the camera
-		# inside it while the player sits in the cab.
-		_camera_ray_exclude.clear()
-		_camera_ray_exclude.append(get_rid())
-		if holding_chicken:
-			var chicken_node: RigidBody3D = _get_cached_chicken_node()
-			if chicken_node != null:
-				_camera_ray_exclude.append(chicken_node.get_rid())
-		if riding_vehicle != null and is_instance_valid(riding_vehicle) \
-		and riding_vehicle is CollisionObject3D:
-			_camera_ray_exclude.append((riding_vehicle as CollisionObject3D).get_rid())
-		_camera_ray_query.exclude = _camera_ray_exclude
-		var hit: Dictionary = space_state.intersect_ray(_camera_ray_query)
-		var target_collision_distance := _effective_camera_distance
-		if hit and hit.has("position"):
-			var hit_distance := target_pos.distance_to(hit.position)
-			target_collision_distance = maxf(0.05, hit_distance - CAMERA_COLLISION_MARGIN)
-			_camera_collision_hold_timer = CAMERA_COLLISION_HOLD_TIME
-			if _camera_collision_distance <= 0.0:
-				_camera_collision_distance = target_collision_distance
+	var cam_dir := Vector3(_sin_cam_y * _cos_cam_x, _sin_cam_x, _cos_cam_y * _cos_cam_x)
+	if cam_dir.length_squared() < 0.0001:
+		cam_dir = Vector3.BACK
+	var desired_pos: Vector3 = target_pos + cam_dir * _effective_camera_distance
+
+	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	if not _camera_shape_query_ready:
+		_camera_sphere_shape.radius = CAMERA_COLLISION_RADIUS
+		_camera_shape_query.shape = _camera_sphere_shape
+		_camera_shape_query.collision_mask = 1
+		_camera_ground_ray_query.collision_mask = 1
+		_camera_shape_query_ready = true
+
+	# Exclude this player, carried chicken, and ridden vehicle.
+	_camera_ray_exclude.clear()
+	_camera_ray_exclude.append(get_rid())
+	if _is_local_holding_chicken():
+		var chicken_node: RigidBody3D = _get_cached_chicken_node()
+		if chicken_node != null:
+			_camera_ray_exclude.append(chicken_node.get_rid())
+	if riding_vehicle != null and is_instance_valid(riding_vehicle) \
+	and riding_vehicle is CollisionObject3D:
+		_camera_ray_exclude.append((riding_vehicle as CollisionObject3D).get_rid())
+	_camera_shape_query.exclude = _camera_ray_exclude
+	_camera_ground_ray_query.exclude = _camera_ray_exclude
+
+	# Sphere sweep from target to desired camera position. This is more robust
+	# than a thin ray against terrain seams/edges.
+	var target_collision_distance := _effective_camera_distance
+	var motion := desired_pos - target_pos
+	if motion.length_squared() > 0.000001:
+		_camera_shape_query.transform = Transform3D(Basis.IDENTITY, target_pos)
+		_camera_shape_query.motion = motion
+		_camera_shape_query.margin = 0.0
+		var cast := space_state.cast_motion(_camera_shape_query)
+		if cast.size() >= 1:
+			var safe_fraction := clampf(float(cast[0]), 0.0, 1.0)
+			var hit_distance := _effective_camera_distance * safe_fraction
+			if safe_fraction < 0.9999:
+				target_collision_distance = maxf(0.05, hit_distance - CAMERA_COLLISION_MARGIN)
+				_camera_collision_hold_timer = CAMERA_COLLISION_HOLD_TIME
+				if _camera_collision_distance <= 0.0:
+					_camera_collision_distance = target_collision_distance
+				else:
+					_camera_collision_distance = minf(_camera_collision_distance, target_collision_distance)
 			else:
-				_camera_collision_distance = minf(_camera_collision_distance, target_collision_distance)
-		else:
-			_camera_collision_hold_timer = maxf(0.0, _camera_collision_hold_timer - delta * 2.0)
-			if _camera_collision_hold_timer <= 0.0:
-				_camera_collision_distance = move_toward(_camera_collision_distance, target_collision_distance, delta * 2.0 * CAMERA_COLLISION_RECOVERY_SPEED)
+				_camera_collision_hold_timer = maxf(0.0, _camera_collision_hold_timer - delta * 2.0)
+				if _camera_collision_hold_timer <= 0.0:
+					_camera_collision_distance = move_toward(_camera_collision_distance, target_collision_distance, delta * 2.0 * CAMERA_COLLISION_RECOVERY_SPEED)
 
-# While moving, the pitch floor is raised to the movement pitch mark — the point
-# min_pitch + movement_pitch_raise_fraction (1/4 by default) of the pitch range —
-# so the camera can never be dragged into the lowest band where its near plane
-# clips the floor and the player sees under the map. With min_pitch = -0.4 and
-# max_pitch = 1.0, the floor goes from -0.4 (stationary) to -0.05 (moving), which
-# is essentially level. The raise is temporary: when the player stops moving, the
-# pitch eases back down to the angle they had before the raise kicked in. Manual
-# input still wins while pitching above the mark; only below the mark does
-# movement nudge the camera up. Set low_pitch_ease_speed to 0 to disable.
-func _movement_pitch_mark() -> float:
-	var pitch_range := maxf(max_pitch - min_pitch, 0.001)
-	return min_pitch + clampf(movement_pitch_raise_fraction, 0.0, 1.0) * pitch_range
+	# Ground-height clamp: prevent camera from going below terrain/world.
+	var resolved_pos := target_pos + cam_dir * target_collision_distance
+	_camera_ground_ray_query.from = resolved_pos + Vector3.UP * CAMERA_GROUND_RAY_UP
+	_camera_ground_ray_query.to = resolved_pos + Vector3.DOWN * CAMERA_GROUND_RAY_DOWN
+	var ground_hit: Dictionary = space_state.intersect_ray(_camera_ground_ray_query)
+	if ground_hit.has("position"):
+		var min_y := float((ground_hit.position as Vector3).y) + CAMERA_GROUND_CLEARANCE
+		if resolved_pos.y < min_y:
+			var clamped_distance := target_collision_distance
+			if absf(cam_dir.y) > 0.0001:
+				var solved_d := (min_y - target_pos.y) / cam_dir.y
+				# Keep the camera on its orbit ray when possible; only accept a
+				# solution that stays between target and current collision distance.
+				if solved_d >= 0.05 and solved_d <= target_collision_distance:
+					clamped_distance = solved_d
+				else:
+					# Can't solve along the ray without clipping; pull close as a safe fallback.
+					clamped_distance = 0.05
+			else:
+				clamped_distance = 0.05
+			target_collision_distance = maxf(0.05, clamped_distance)
+			_camera_collision_distance = minf(_camera_collision_distance, target_collision_distance) if _camera_collision_distance > 0.0 else target_collision_distance
+			_camera_collision_hold_timer = CAMERA_COLLISION_HOLD_TIME
 
-# The lowest pitch the orbital controls may currently reach: the plain min_pitch
-# while the player stands still, the raised movement mark while they are moving
-# (or still unwinding a raise). Every input path clamps through this instead of
-# min_pitch directly, so a drag or a flick cannot push the camera back under the
-# floor mid-run.
-func _effective_min_pitch() -> float:
-	if riding_vehicle != null and is_instance_valid(riding_vehicle):
-		# The camera orbits the whole vehicle from further out, so the normal
-		# pitch floor would push it under the terrain. Keep it above the ground.
-		return maxf(min_pitch, ride_min_pitch)
-	if camera_is_moving or _movement_pitch_ease_active:
-		return maxf(min_pitch, _movement_pitch_mark())
-	return min_pitch
+	# Ensure we never exceed desired distance.
+	_camera_collision_distance = clampf(_camera_collision_distance, 0.05, _effective_camera_distance)
 
-func _apply_movement_pitch_ease(delta: float) -> void:
-	if low_pitch_ease_speed <= 0.0:
-		return
-	# Only do the pitch-mark maths while moving. When idle with no lingering
-	# raise left to unwind, this is just a couple of cheap boolean checks.
-	if camera_is_moving:
-		var movement_pitch_mark := _movement_pitch_mark()
-		if not _movement_pitch_ease_active:
-			_movement_pitch_ease_active = true
-			_pitch_before_movement_ease = cam_rot_x
-		if cam_rot_x < movement_pitch_mark:
-			cam_rot_x = lerpf(cam_rot_x, movement_pitch_mark, minf(1.0, delta * low_pitch_ease_speed))
-	elif _movement_pitch_ease_active and _pitch_before_movement_ease >= 0.0:
-		# Not moving: ease back toward the pre-movement pitch every frame until
-		# reached, then drop the temporary raise state.
-		var restore_target: float = _pitch_before_movement_ease
-		if absf(cam_rot_x - restore_target) <= 0.001:
-			_movement_pitch_ease_active = false
-			_pitch_before_movement_ease = -1.0
-		else:
-			cam_rot_x = lerpf(cam_rot_x, restore_target, minf(1.0, delta * low_pitch_ease_speed))
 
 func _update_camera_visual(delta: float) -> void:
 	var interp := Engine.get_physics_interpolation_fraction()
@@ -3932,8 +4027,7 @@ func _update_camera_visual(delta: float) -> void:
 	_camera_follow_target = follow_result[0]
 	_camera_follow_velocity = follow_result[1]
 	var target_pos: Vector3 = _camera_follow_target
-	_apply_movement_pitch_ease(delta)
-	cam_rot_x = clamp(cam_rot_x, _effective_min_pitch(), max_pitch)
+	cam_rot_x = clamp(cam_rot_x, min_pitch, max_pitch)
 	_sin_cam_x = sin(cam_rot_x)
 	_cos_cam_x = cos(cam_rot_x)
 	var cam_offset: Vector3 = Vector3(_sin_cam_y * _cos_cam_x, _sin_cam_x, _cos_cam_y * _cos_cam_x) 
@@ -4031,6 +4125,25 @@ func set_animation_state(new_state: String):
 func _is_action_locked() -> bool:
 	return _is_dying_fall
 
+func _tick_footsteps(delta: float, move_dir: Vector3) -> void:
+	if not is_local or _is_dead or _is_sliding or _is_climbing or _is_riding_bus:
+		_footstep_timer = 0.0
+		return
+	if not is_on_floor():
+		_footstep_timer = 0.0
+		return
+	if not _is_movement_allowed() or move_dir.length_squared() < 0.05:
+		_footstep_timer = 0.0
+		return
+	_footstep_timer -= delta
+	if _footstep_timer > 0.0:
+		return
+	_footstep_timer = FOOTSTEP_INTERVAL
+	var audio := get_node_or_null("/root/Audio")
+	if audio != null and audio.has_method("play_sfx"):
+		var variant := (randi() % 4) + 1
+		audio.call("play_sfx", "footstep_%02d" % variant, {"volume_db": -8.0})
+
 func _handle_animations(move_dir: Vector3) -> void:
 	if not is_local: return
 	if _is_climbing:
@@ -4117,10 +4230,32 @@ func _get_cached_lootbox_node() -> RigidBody3D:
 			return _cached_lootbox_node
 	return null
 
+func _update_fall_sound(prev_anim: String, next_anim: String) -> void:
+	if not is_local:
+		return
+	var should_play := next_anim == "falling"
+	var is_playing := _fall_sound_player != null and is_instance_valid(_fall_sound_player) and _fall_sound_player.playing
+	if should_play and not is_playing:
+		var audio := get_node_or_null("/root/Audio")
+		if audio != null and audio.has_method("play_on"):
+			_fall_sound_player = audio.call("play_on", "fall_loop", self, {"volume_db": -10.0, "max_distance": 30.0})
+			if _fall_sound_player != null and is_instance_valid(_fall_sound_player):
+				var stream = _fall_sound_player.stream
+				if stream is AudioStreamWAV:
+					stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+					stream.loop_end = int(stream.get_length() * stream.mix_rate)
+				_fall_sound_player.play()
+	elif (not should_play) and is_playing:
+		_fall_sound_player.stop()
+		_fall_sound_player.queue_free()
+		_fall_sound_player = null
+
 func _set_anim(anim_name: String) -> void:
 	if current_animation == anim_name:
 		return
+	var prev_anim := current_animation
 	current_animation = anim_name
+	_update_fall_sound(prev_anim, current_animation)
 	# Mark it so the next _physics_process sends it right away (see the send block).
 	_anim_state_dirty = true
 	# "hook" and "shoot" live in the action state machine, not the movement one.
@@ -4155,6 +4290,10 @@ func _start_slide(move_direction: Vector3, slide_from_touch: bool = false) -> vo
 	current_animation = "runningslide"
 	_anim_state_dirty = true
 	_play_anim("runningslide")
+	if is_local:
+		var audio := get_node_or_null("/root/Audio")
+		if audio != null and audio.has_method("play_sfx"):
+			audio.call("play_sfx", "slide")
 
 func _stop_slide() -> void:
 	_is_sliding = false
@@ -4189,21 +4328,21 @@ func _apply_touch_orbit() -> void:
 		touch_delta.x = clamp(touch_delta.x, -64.0, 64.0)
 		touch_delta.y = clamp(touch_delta.y, -64.0, 64.0)
 		cam_rot_y -= touch_delta.x * touch_orbit_sensitivity
-		cam_rot_x = clamp(cam_rot_x + touch_delta.y * touch_orbit_sensitivity, _effective_min_pitch(), max_pitch)
+		cam_rot_x = clamp(cam_rot_x + touch_delta.y * touch_orbit_sensitivity, min_pitch, max_pitch)
 	if has_joystick_orbit:
 		joystick_delta.x = clamp(joystick_delta.x, -joystick_orbit_clamp, joystick_orbit_clamp)
 		joystick_delta.y = clamp(joystick_delta.y, -joystick_orbit_clamp, joystick_orbit_clamp)
 		if joystick_orbit_invert_x: joystick_delta.x = -joystick_delta.x
 		if joystick_orbit_invert_y: joystick_delta.y = -joystick_delta.y
 		cam_rot_y -= joystick_delta.x * joystick_orbit_sensitivity
-		cam_rot_x = clamp(cam_rot_x + joystick_delta.y * joystick_orbit_sensitivity, _effective_min_pitch(), max_pitch)
+		cam_rot_x = clamp(cam_rot_x + joystick_delta.y * joystick_orbit_sensitivity, min_pitch, max_pitch)
 
 func _apply_slide_camera_restore(delta: float) -> void:
 	if not _slide_camera_restore_active:
 		return
 	var restore_weight: float = clampf(delta * 6.0, 0.0, 1.0)
 	cam_rot_y = lerp_angle(cam_rot_y, _touch_slide_start_cam_rot_y, restore_weight)
-	cam_rot_x = clampf(lerpf(cam_rot_x, _touch_slide_start_cam_rot_x, restore_weight), _effective_min_pitch(), max_pitch)
+	cam_rot_x = clampf(lerpf(cam_rot_x, _touch_slide_start_cam_rot_x, restore_weight), min_pitch, max_pitch)
 	if absf(angle_difference(cam_rot_y, _touch_slide_start_cam_rot_y)) < 0.001 and absf(cam_rot_x - _touch_slide_start_cam_rot_x) < 0.001:
 		_slide_camera_restore_active = false
 
@@ -4427,6 +4566,18 @@ func _fire_bullet(cfg: Dictionary) -> void:
 		return
 	var origin := _muzzle_position()
 	var aim := _shot_direction()
+	if is_local:
+		var audio := get_node_or_null("/root/Audio")
+		if audio != null and audio.has_method("play_sfx"):
+			var sfx_id := "pistol_fire"
+			match held_weapon_kind:
+				LocalPickup2.WeaponKind.AK47:
+					sfx_id = "ak_fire"
+				LocalPickup2.WeaponKind.RPG:
+					sfx_id = "rpg_fire"
+				_:
+					sfx_id = "pistol_fire"
+			audio.call("play_sfx", sfx_id)
 	if OS.is_debug_build() and not _shot_reported:
 		_shot_reported = true
 		print("[shot] origin=%s dir=%s marker=%s" % [
@@ -4563,6 +4714,10 @@ func _melee_strike(cfg: Dictionary) -> void:
 	var damage: float = cfg.get("damage", 0.0)
 	if damage <= 0.0:
 		return
+	if is_local:
+		var audio := get_node_or_null("/root/Audio")
+		if audio != null and audio.has_method("play_sfx"):
+			audio.call("play_sfx", "knife_swing")
 	var world := get_world_3d()
 	if world == null:
 		return

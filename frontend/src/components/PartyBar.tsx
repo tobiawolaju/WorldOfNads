@@ -65,7 +65,7 @@ type PartyBarProps = {
   onJoinMatch: (matchId: string) => void;
   onControlsChange?: (controls: PartyControls | null) => void;
   isStoreOpen?: boolean;
-  isRewardsOpen?: boolean;
+  isAchievementsOpen?: boolean;
 };
 
 const POLL_MS = 1500;
@@ -93,7 +93,7 @@ const PartyBar = ({
   onJoinMatch,
   onControlsChange,
   isStoreOpen = false,
-  isRewardsOpen = false
+  isAchievementsOpen = false
 }: PartyBarProps) => {
   const [party, setParty] = useState<Party | null>(null);
   const [invites, setInvites] = useState<PartyInvite[]>([]);
@@ -417,11 +417,11 @@ const PartyBar = ({
     if (member) {
       return (
         <div
-          className={`party-scene-slot is-person ${member.ready ? "is-ready" : ""}${isRewardsOpen ? " is-store-hidden" : ""}`}
+          className={`party-scene-slot is-person ${member.ready ? "is-ready" : ""}${isAchievementsOpen ? " is-store-hidden" : ""}`}
           data-pos={position}
           key={`member-${member.username}`}
           title={member.username}
-          aria-hidden={isRewardsOpen}
+          aria-hidden={isAchievementsOpen}
         >
           <span className="party-scene-person-avatar">
             {pfp ? <img src={pfp} alt="" /> : initials(member.username)}
@@ -437,7 +437,7 @@ const PartyBar = ({
           data-pos={position}
           key={`pending-${invited.to}`}
           title={`${invited.to} (pending)`}
-          aria-hidden={isRewardsOpen}
+          aria-hidden={isAchievementsOpen}
         >
           <span className="party-scene-person-avatar">
             {pfp ? <img src={pfp} alt="" /> : initials(invited.to)}
@@ -449,7 +449,7 @@ const PartyBar = ({
         </div>
       );
     }
-    const hideEmptySlot = isStoreOpen || isRewardsOpen;
+    const hideEmptySlot = isStoreOpen || isAchievementsOpen;
     return (
       <button
         type="button"
@@ -570,14 +570,14 @@ const PartyBar = ({
         {party && (
           <button
             type="button"
-            className={`party-scene-slot is-me is-leave${isRewardsOpen ? " is-store-hidden" : ""}`}
+            className={`party-scene-slot is-me is-leave${isAchievementsOpen ? " is-store-hidden" : ""}`}
             data-pos="center"
             title="Leave party"
             aria-label="Leave party"
             onClick={() => void quitParty()}
-            disabled={busy || isRewardsOpen}
-            aria-hidden={isRewardsOpen}
-            tabIndex={isRewardsOpen ? -1 : 0}
+            disabled={busy || isAchievementsOpen}
+            aria-hidden={isAchievementsOpen}
+            tabIndex={isAchievementsOpen ? -1 : 0}
           >
             <span className="material-symbols-rounded" aria-hidden="true">logout</span>
           </button>

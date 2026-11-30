@@ -18,7 +18,7 @@ const FADE_IN: float = 0.4
 const FADE_OUT: float = 1.4
 const PARTICLE_AMOUNT: int = 24
 const PARTICLE_LIFETIME: float = 2.6
-const SMOKE_COLOR := Color(1.0, 1.0, 1.0)
+const SMOKE_COLOR := Color(0.7333333, 0.5607843, 0.9372549) # #bb8fef smog
 
 ## Soft round puff sprite, built once and shared by every cloud instance.
 static var _puff_texture: ImageTexture = null
@@ -57,8 +57,8 @@ func _ready() -> void:
 
 
 # Builds (once) a wispy, soft-edged white sprite: a radial falloff multiplied by
-# a bit of noise so the puffs do not read as clean discs. Tinted green by the
-# material, then faded per particle by the particle's own colour ramp.
+# a bit of noise so the puffs do not read as clean discs. Tinted by the
+# smoke material, then faded per particle by the particle's own colour ramp.
 static func _get_puff_texture() -> ImageTexture:
 	if _puff_texture != null:
 		return _puff_texture

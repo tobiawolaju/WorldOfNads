@@ -14,7 +14,7 @@ var _damage_accumulator: float = 0.0
 func tick(delta: float) -> void:
 	if entity == null:
 		return
-	if bool(entity.get("_is_dead")):
+	if bool(entity.get("_is_dead")) or bool(entity.get("_is_riding_bus")):
 		_damage_accumulator = 0.0
 		return
 	_check_timer += delta

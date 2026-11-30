@@ -62,7 +62,8 @@ const config = {
   ),
 
   // Origin the login screen prints into the QR code.
-  webAuthBaseUrl: (process.env.WON_WEB_ORIGIN || "https://worldofnads.xyz").replace(/\/+$/, ""),
+  // Prefer env so domain changes don't require code edits.
+  webAuthBaseUrl: (process.env.WON_WEB_ORIGIN || process.env.SITE_URL || "https://worldofnads.vercel.app").replace(/\/+$/, ""),
 
   rateLimits: {
     startPerIp: clampInt(process.env.DEVICE_LOGIN_START_LIMIT, 5, 1, 100),
