@@ -191,38 +191,14 @@ const ANIM_NAME_TO_ID: Dictionary = {
 const ACTION_KIND_SHOOT: int = 1
 const ACTION_KIND_HOOK: int = 2
 
-# --- CHOG GENESIS GATE ---
-## Backend endpoint that verifies the authenticated wallet on Monad mainnet.
-const CHOG_OWNERSHIP_PATH: String = "/api/nft/chog-genesis/ownership"
-## Retry delay after a failed/unknown ownership check.
-const CHOG_OWNERSHIP_RETRY_MS: int = 30000
-## sessionStorage key the React /play hand-off writes the Privy access token to.
-const CHOG_WEB_TOKEN_KEY: String = "wons_privy_token"
-## How often the gate re-evaluates whether a check is needed. Cheap: it only
-## performs a request when the TTL lapsed, the account changed or a retry is due.
-const CHOG_GATE_POLL_INTERVAL: float = 5.0
+# --- CHOG ROOM / BUTTON ---
+## Keep in sync with the backend CHOG room id. The CHOG gameplay feature was
+## removed; the room and activation button remain, and the button is repurposed.
+const CHOG_ROOM_ID: String = "match-chog-world-order"
 
 # --- INPUT VARIABLES ---
 var gamepad_index: int = 0
 
-## Toggle the skin parts that sit outside the regular look (the shirt, the wig
-## and the glove) and paint the character's skin in the reveal colour with the
-## "chog" input action. See SkinApplier.set_hidden_extras_visible() and
-## SkinApplier.set_reveal_tint().
-
-## True while the reveal action is active. The flag makes the handler act on the
-## press edges only, so key-repeat events cannot overwrite the "before" state
-## the reveal restores.
-var _hidden_extras_revealed: bool = false
-
-## Deny-by-default Chog Genesis eligibility. Only a fresh ELIGIBLE verdict from
-## the backend, for the current account, inside a CHOG room authorises the input.
-var _chog_eligibility := ChogEligibility.new()
-var _chog_check_in_flight: bool = false
-## Identity the in-flight request was sent for (see _chog_identity_key()).
-var _chog_check_identity: String = ""
-var _chog_next_check_at_ms: int = 0
-var _chog_gate_poll: float = 0.0
 var _dev_cheat_unlocked: bool = false
 var _dev_cheat_buffer: String = ""
 var _dev_cheat_last_time: int = 0
@@ -752,13 +728,7 @@ func _ready() -> void:
 	# shader compile. Death can happen in any scene, so this one is unconditional.
 	_prewarm_death_dissolve.call_deferred()
 
-	# The reveal key may already be down when this player spawns (the scene
-	# changed while it was held), so the extras follow the key itself and not
-	# only the key events this node happened to see.
-	call_deferred("_reveal_if_key_held")
-	# `root`/`is_local` are assigned after add_child(), so the Chog gate starts
-	# on the next idle frame, when the room and the local flag are known.
-	call_deferred("_init_chog_gate")
+	# CHOG gameplay feature removed; the button is repurposed by input handling.
 
 func _setup_anim_tree() -> void:
 	# --- BlendTree + OneShot architecture ---
@@ -958,13 +928,7 @@ func _process(delta: float) -> void:
 		_kill_streak_timer = maxf(0.0, _kill_streak_timer - delta)
 		if _kill_streak_timer <= 0.0:
 			_kill_streak_count = 0
-	# Re-evaluate the CHOG gate periodically. `_refresh_chog_eligibility` is a
-	# no-op unless a check is actually due, so this never hits the network per
-	# frame.
-	_chog_gate_poll -= delta
-	if _chog_gate_poll <= 0.0:
-		_chog_gate_poll = CHOG_GATE_POLL_INTERVAL
-		_refresh_chog_eligibility()
+	# CHOG gameplay gate removed.
 
 func _refresh_name_label() -> void:
 	if not name_label:
@@ -1088,15 +1052,7 @@ func _input(event: InputEvent) -> void:
 	# press outside a CHOG room, before a verdict, or by a non-holder does
 	# nothing (deny by default).
 	if event.is_action_pressed("chog"):
-		if _hidden_extras_revealed:
-			# Turning it off is always allowed; otherwise an expiring verdict
-			# could leave the extras stuck visible.
-			_set_hidden_extras_revealed(false)
-		elif _chog_can_activate():
-			_set_hidden_extras_revealed(true)
-			_maybe_grant_random_powerup_on_reveal()
-		else:
-			_refresh_chog_eligibility()
+		print("chog pressed")
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -1141,27 +1097,7 @@ func _input(event: InputEvent) -> void:
 # Shows or hides again the skin parts that sit outside the regular look (the
 # shirt, the wig and the glove) and paints the character's skin in the reveal
 # colour while the key is held. SkinApplier remembers the state each part had
-# before the reveal and the skin the player wore, so switching it back off
-# restores that state instead of a hard-coded one. The flag guards the edges:
-# the key-repeat events that arrive while the key is held must not re-save the
-# "before" state, or the release would restore the revealed state instead of
-# the original one.
-func _set_hidden_extras_revealed(revealed: bool) -> void:
-	if revealed == _hidden_extras_revealed:
-		return
-	_hidden_extras_revealed = revealed
-	SkinApplier.set_hidden_extras_visible(self, revealed)
-	SkinApplier.set_reveal_tint(self, revealed)
-
-# Reveals the extras and the reveal colour when the reveal key is already held
-# as this player spawns. Deferred from _ready, because the spawn code only
-# marks the local player as local right after it enters the tree - so the flag
-# is only known a frame later, and the remote players must not be touched.
-func _reveal_if_key_held() -> void:
-	if not is_local:
-		return
-	if Input.is_action_pressed("chog") and _chog_can_activate():
-		_set_hidden_extras_revealed(true)
+# CHOG reveal gameplay removed; button is repurposed.
 
 # Invisible dead zone along all four screen edges. Any touch that STARTS here is
 # ignored entirely (no orbit, no slide, no joystick) because OS/browser gestures
@@ -1211,8 +1147,6 @@ func _physics_process(delta: float) -> void:
 			# Put the original materials back now that usage time is over.
 			apply_powerup_visual(false)
 			_broadcast_powerup(LocalPickup.PowerUpMode.NONE, false)
-			if is_local and _hidden_extras_revealed:
-				_set_hidden_extras_revealed(false)
 		else:
 			# Keep aura aimed at camera (throttled internally for perf).
 			_maintain_powerup_visual()
@@ -3343,190 +3277,18 @@ func _timed_duration_for(mode: int) -> float:
 	return 0.0
 
 
-func _maybe_grant_random_powerup_on_reveal() -> void:
-	if not is_local:
-		return
-	# Defence in depth: the input handler already checks this, but the grant is
-	# the one place that hands out a free power-up, so it must never run without
-	# a fresh mainnet verdict for the current account in a CHOG room.
-	if not _chog_can_activate():
-		return
-	if _active_power_up_mode != LocalPickup.PowerUpMode.NONE and _active_power_up_remaining > 0.0:
-		return
-	if held_power_up_mode != LocalPickup.PowerUpMode.NONE:
-		return
-	# A weapon occupies the same carried slot, so the free power-up would have
-	# nowhere to go.
-	if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
-		return
-	var pool: Array = [
-		LocalPickup.PowerUpMode.SPEED_BURST,
-		LocalPickup.PowerUpMode.TWIN,
-		LocalPickup.PowerUpMode.SMOKE_GRENADE,
-		LocalPickup.PowerUpMode.MEGA_LEAP,
-	]
-	if pool.is_empty():
-		return
-	pool.shuffle()
-	var chosen: int = pool[0]
-	held_power_up_mode = chosen
-	_update_hud_power_up()
-
 # ---------------------------------------------------------------------------
-# CHOG Genesis gate
-#
-# The backend verdict is the only authority. The client starts in UNKNOWN (the
-# input is denied), reads the verdict asynchronously, and re-reads it when the
-# TTL lapses or the authenticated account changes. Nothing here trusts a URL
-# flag, a room name alone, or a locally-set boolean.
+# CHOG room / button (gameplay feature removed, button repurposed)
 # ---------------------------------------------------------------------------
-
-## Deferred from _ready: `root` and `is_local` are assigned by PlayerManager
-## right after add_child(), so they are only reliable on the next idle frame.
-func _init_chog_gate() -> void:
-	if not is_local:
-		return
-	var auth = get_node_or_null("/root/AuthManager")
-	if auth != null:
-		if auth.has_signal("logged_out") and not auth.logged_out.is_connected(_on_chog_session_changed):
-			auth.logged_out.connect(_on_chog_session_changed)
-		if auth.has_signal("login_completed") and not auth.login_completed.is_connected(_on_chog_login_completed):
-			auth.login_completed.connect(_on_chog_login_completed)
-		if auth.has_signal("session_refreshed") and not auth.session_refreshed.is_connected(_on_chog_login_completed):
-			auth.session_refreshed.connect(_on_chog_login_completed)
-	_chog_eligibility.reset()
-	_chog_next_check_at_ms = 0
-	_chog_gate_poll = CHOG_GATE_POLL_INTERVAL
-	_refresh_chog_eligibility(true)
-
-func _on_chog_session_changed(_reason: String) -> void:
-	_invalidate_chog_eligibility()
-
-func _on_chog_login_completed(_state: Variant) -> void:
-	_invalidate_chog_eligibility()
-
-func _invalidate_chog_eligibility() -> void:
-	_chog_eligibility.reset()
-	_chog_next_check_at_ms = 0
-	# An in-flight request is not cancelled (HTTPRequest has no cancel); its
-	# response is discarded by the identity check in _run_chog_ownership_check,
-	# and the poll retries for the new account once it lands.
-	_refresh_chog_eligibility(true)
-
-## The only predicate the CHOG input and the reveal grant use.
-func _chog_can_activate() -> bool:
-	if _dev_cheat_unlocked:
-		return true
-	return _chog_eligibility.can_activate(
-		_is_chog_room(),
-		_chog_identity_key(),
-		Time.get_ticks_msec()
-	)
 
 func _is_chog_room() -> bool:
 	if root == null:
 		return false
 	var match_id := str(root.get("local_match_id")).strip_edges()
-	return match_id == ChogEligibility.CHOG_ROOM_ID
+	return match_id == CHOG_ROOM_ID
 
-## Stable key for "which authenticated account produced the cached verdict".
-## Native sessions use the verified wallet; the web build has no wallet address
-## in the client, so it fingerprints the short-lived Privy token instead. Either
-## way a changed account changes the key and invalidates the old result.
-func _chog_identity_key() -> String:
-	var auth = get_node_or_null("/root/AuthManager")
-	if auth != null and auth.is_authenticated():
-		var wallet := str(auth.get_wallet_address()).strip_edges().to_lower()
-		if wallet != "":
-			return "won:%s" % wallet
-	var token := _chog_web_privy_token()
-	if token != "":
-		return "privy:%s" % token.sha256_text()
-	return ""
-
-func _chog_web_privy_token() -> String:
-	if not OS.has_feature("web"):
-		return ""
-	var raw: Variant = JavaScriptBridge.eval(
-		"sessionStorage.getItem('%s') || ''" % CHOG_WEB_TOKEN_KEY
-	)
-	if typeof(raw) != TYPE_STRING:
-		return ""
-	return str(raw).strip_edges()
-
-## Starts a check only when one is actually due. Never called per frame: the
-## poll runs every CHOG_GATE_POLL_INTERVAL seconds and the TTL/retry gates keep
-## the request rate low. A pending request always leaves the input denied.
-func _refresh_chog_eligibility(force: bool = false) -> void:
-	if not is_local:
-		return
-	if not _is_chog_room():
-		# Outside a CHOG room no verdict may authorise the input, and none may
-		# survive into the next CHOG room.
-		_chog_eligibility.reset()
-		return
-	if _chog_check_in_flight:
-		return
-	var identity_key := _chog_identity_key()
-	if identity_key == "":
-		_chog_eligibility.reset()
-		return
-	var now := Time.get_ticks_msec()
-	if now < _chog_next_check_at_ms:
-		return
-	if not force and not _chog_eligibility.needs_check(identity_key, now):
-		return
-	_chog_check_in_flight = true
-	_chog_check_identity = identity_key
-	@warning_ignore("missing_await")
-	_run_chog_ownership_check(identity_key)
-
-## Coroutine: asks the backend about the authenticated wallet and stores the
-## verdict. A response for an account that is no longer current is discarded.
-func _run_chog_ownership_check(identity_key: String) -> void:
-	var response := await _request_chog_ownership()
-	var now := Time.get_ticks_msec()
-	if _chog_check_identity == identity_key:
-		_chog_check_in_flight = false
-	var current := _chog_identity_key()
-	if identity_key == "" or current != identity_key:
-		_chog_eligibility.reset()
-		_chog_next_check_at_ms = 0
-		_refresh_chog_eligibility(true)
-		return
-	var status := int(response.get("__status", 0))
-	var has_nft: bool = response.get("has_chog_nft") == true
-	_chog_eligibility.resolve(status, has_nft, identity_key, now)
-	if status != 200:
-		# Timeout, rate limit, expired token, RPC failure: stay in ERROR and
-		# retry later. Never fall back to a previous positive result.
-		_chog_next_check_at_ms = now + CHOG_OWNERSHIP_RETRY_MS
-	else:
-		_chog_next_check_at_ms = 0
-
-## The request itself. Native uses the WON session through AuthManager; the web
-## build presents the Privy access token the React /play hand-off stored in
-## sessionStorage. No token is ever placed in the URL or logged.
-func _request_chog_ownership() -> Dictionary:
-	if not is_inside_tree():
-		return {"ok": false, "__status": 0}
-	var auth = get_node_or_null("/root/AuthManager")
-	if auth == null or auth.api == null:
-		return {"ok": false, "__status": 0}
-	var authenticated: bool = auth.is_authenticated()
-	var extra_headers := PackedStringArray()
-	if not authenticated:
-		var token := _chog_web_privy_token()
-		if token == "":
-			return {"ok": false, "__status": 0}
-		extra_headers.append("Authorization: Bearer %s" % token)
-	return await auth.api.request(
-		HTTPClient.METHOD_GET,
-		CHOG_OWNERSHIP_PATH,
-		null,
-		authenticated,
-		extra_headers
-	)
+func _chog_can_activate() -> bool:
+	return _is_chog_room() or _dev_cheat_unlocked
 
 
 # Finds the HUD node that owns the Action button (buttons.gd). Only scanned once.
