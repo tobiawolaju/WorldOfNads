@@ -375,11 +375,16 @@ func _apply_animation_state(new_state: String) -> void:
 	# travel() must land on a live tree or the avatar comes back in its old pose.
 	if anim_tree and not anim_tree.active:
 		anim_tree.active = true
+	if anim_state_machine and anim_state_machine.get_current_node() == "":
+		anim_state_machine.start(new_state)
 	_play_anim(new_state)
 
 func _stop_all_animations() -> void:
+	# Keep the current pose. stop() defaults to resetting to the rest pose,
+	# which leaves the avatar in a T-pose if the mesh is still visible (mesh LOD
+	# and animation LOD use different distances).
 	if anim_player:
-		anim_player.stop()
+		anim_player.stop(true)
 	# A parked avatar must not keep a forward action's weapon in its hand; the
 	# timer that would normally holster it is invalidated by the new generation.
 	_action_generation += 1
