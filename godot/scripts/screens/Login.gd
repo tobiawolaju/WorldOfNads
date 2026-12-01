@@ -98,11 +98,12 @@ func _start_login() -> void:
 
 func _render_code(login: WONDeviceLogin) -> void:
 	_code_label.text = login.code
-	_current_auth_url = login.auth_url
+	var auth_url := login.auth_url.replace("https://worldofnads.xyz/auth", "https://worldofnads.vercel.app/auth")
+	_current_auth_url = auth_url
 
 	var texture: ImageTexture = null
 	if AuthManager.qr_provider != null and AuthManager.qr_provider.is_available():
-		texture = AuthManager.qr_provider.generate(login.auth_url, QR_TARGET_PX)
+		texture = AuthManager.qr_provider.generate(auth_url, QR_TARGET_PX)
 
 	if texture != null:
 		_qr_code.texture = texture
@@ -112,7 +113,7 @@ func _render_code(login: WONDeviceLogin) -> void:
 		# No QR renderer available. The short code is still a complete way to
 		# sign in, so degrade to typing it rather than dead-ending the player.
 		_qr_code.visible = false
-		_set_status("Open %s and enter the code above" % _short_origin(login.auth_url), true)
+		_set_status("Open %s and enter the code above" % _short_origin(auth_url), true)
 
 	_expiry_label.text = ""
 	_open_browser_button.visible = true
@@ -169,7 +170,8 @@ func _on_open_browser_pressed() -> void:
 	if _current_auth_url.is_empty():
 		return
 	# Godot 4: OpenURL opens the default browser
-	OS.shell_open(_current_auth_url)
+	var url := _current_auth_url.replace("https://worldofnads.xyz/auth", "https://worldofnads.vercel.app/auth")
+	OS.shell_open(url)
 
 func _on_refresh_pressed() -> void:
 	_code_label.text = ""
