@@ -676,17 +676,7 @@ func _poll_pickable(delta: float) -> void:
 func _update_chog_visibility() -> void:
 	if chog_button == null:
 		return
-	if _cached_local_player == null or not is_instance_valid(_cached_local_player):
-		chog_button.visible = false
-		return
-	var player = _cached_local_player
-	if player.get("_dev_cheat_unlocked"):
-		chog_button.visible = true
-		return
-	if player.has_method("_is_chog_room"):
-		chog_button.visible = bool(player.call("_is_chog_room"))
-		return
-	chog_button.visible = false
+	chog_button.visible = true
 
 func _reposition() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size

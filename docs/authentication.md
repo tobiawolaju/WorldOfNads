@@ -40,7 +40,7 @@ never reimplements Privy's crypto.
        │        ... every poll_interval_ms ... │                           │
        │                                       │                           │
        │                              4. player opens                   │
-       │                                 worldofnads.xyz/auth?code=KJI-FYE│
+       │                                 worldofnads.vercel.app/auth?code=KJI-FYE│
        │                                       │◄──────────────────────────┤
        │                                       │                           │
        │                              5. POST /auth/device/approve       │
@@ -97,7 +97,7 @@ Response `201`:
   "device_login_id": "dl_0123456789abcdef0123456789abcdef",
   "code": "KJI-FYE",
   "code_display": "KJI-FYE",
-  "auth_url": "https://worldofnads.xyz/auth?code=KJI-FYE",
+  "auth_url": "https://worldofnads.vercel.app/auth?code=KJI-FYE",
   "secret": "<64 hex>",
   "expires_in": 120,
   "expires_at": "2026-01-01T00:02:00.000Z",
@@ -536,7 +536,7 @@ Backend:
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `WON_AUTH_SECRET` | HMAC pepper for device-login code digests and request-IP hashes. **Required in production.** Falls back to `AUTH_TOKEN_SECRET`, then to a throwaway per-process value. | — |
-| `WON_WEB_ORIGIN` | Origin serving `/auth`; used to build the QR URL | `https://worldofnads.xyz` |
+| `WON_WEB_ORIGIN` | Origin serving `/auth`; used to build the QR URL | `https://worldofnads.vercel.app` |
 | `DEVICE_LOGIN_TTL_SECONDS` | Ticket lifetime (clamped 30-900) | `120` |
 | `NATIVE_ACCESS_TOKEN_TTL_SECONDS` | Access token lifetime (clamped 300-86400) | `3600` |
 | `NATIVE_REFRESH_TOKEN_TTL_SECONDS` | Refresh token lifetime (clamped 1h-1y) | `2592000` (30d) |

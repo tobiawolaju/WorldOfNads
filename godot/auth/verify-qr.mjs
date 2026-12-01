@@ -602,12 +602,12 @@ for (const v of [7, 8, 9, 10]) {
 
 console.log('\n=== 4. Encode / decode round-trip with RS syndrome validation ===');
 const payloads = [
-  'https://worldofnads.xyz/auth?code=KJI-FYE',
+  'https://worldofnads.vercel.app/auth?code=KJI-FYE',
   'https://worldofnads.onrender.com/auth?code=ABC-123',
   'A',
-  'https://worldofnads.xyz/auth?code=' + 'X'.repeat(50),
-  'https://worldofnads.xyz/auth?code=' + 'X'.repeat(120),
-  'https://worldofnads.xyz/auth?code=' + 'X'.repeat(200),
+  'https://worldofnads.vercel.app/auth?code=' + 'X'.repeat(50),
+  'https://worldofnads.vercel.app/auth?code=' + 'X'.repeat(120),
+  'https://worldofnads.vercel.app/auth?code=' + 'X'.repeat(200),
 ];
 // Payload lengths that sit in the window where a version's L level fits but its
 // M level does not. These caught an ECC-selection bug in the first draft.
@@ -729,18 +729,18 @@ console.log('\n=== 7. Over-capacity input is refused, not truncated ===');
 {
   // 305 bytes exceeds the v10-L ceiling of 271; generate() must report failure
   // rather than silently dropping the tail of the URL.
-  const result = buildMatrix('https://worldofnads.xyz/auth?code=' + 'X'.repeat(260));
+  const result = buildMatrix('https://worldofnads.vercel.app/auth?code=' + 'X'.repeat(260));
   check('over-capacity payload returns null', result === null, 'encoder accepted an unencodable URL');
-  const fits = buildMatrix('https://worldofnads.xyz/auth?code=' + 'X'.repeat(220));
+  const fits = buildMatrix('https://worldofnads.vercel.app/auth?code=' + 'X'.repeat(220));
   check('271-byte payload still encodes', fits !== null && fits.version === 10);
 }
 
 console.log('\n=== 8. Padding structure ===');
 {
-  const result = buildMatrix('https://worldofnads.xyz/auth?code=KJI-FYE');
+  const result = buildMatrix('https://worldofnads.vercel.app/auth?code=KJI-FYE');
   const decoded = decodeMatrix(result);
   const rs = deinterleaveAndVerify(result, decoded.codewords);
-  const bytes = Buffer.from('https://worldofnads.xyz/auth?code=KJI-FYE', 'utf8').length;
+  const bytes = Buffer.from('https://worldofnads.vercel.app/auth?code=KJI-FYE', 'utf8').length;
   const bitStream = [];
   for (const cw of rs.dataPart) bitStream.push(...toBits(cw, 8));
   const mode = bitStream.slice(0, 4).join('');
