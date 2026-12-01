@@ -17,6 +17,7 @@ import {
     rewardIdFor,
     round6,
     settleRound,
+    validateMonEconomy,
     validateReport,
     STATUS
 } from './settlement.js';
@@ -749,4 +750,79 @@ test('the box can never stream more than it holds', async () => {
     assert.equal(state.rewards.has(rewardIdFor(MATCH.matchId, 'bob', 'lootbox')), false);
     assert.equal(state.users.get('alice').wonMon, 8.7);
     assert.equal(state.users.get('bob').wonMon, 0.3);
+});
+
+// -- carried match MON (the in-round economy) -----------------------------
+
+const MON_ECONOMY = {
+    poolMicro: 1_800_000,
+    allocatedMicro: 1_800_000,
+    carriedMicro: 1_800_000,
+    droppedMicro: 0,
+    collectedMicro: 300_000,
+    unallocatedMicro: 0,
+    players: [
+        { playerId: 'p1', playerName: 'alice', carriedMicro: 1_000_000 },
+        { playerId: 'p2', playerName: 'bob', carriedMicro: 800_000 }
+    ],
+    uncollectedDrops: [],
+    events: []
+};
+
+const MON_REPORT = {
+    reason: 'buzzer',
+    endedAt: 1792158750095,
+    winner: { playerId: 'p1', playerName: 'alice', possessionSeconds: 40 },
+    split: {
+        isSplit: false,
+        shares: [{ playerId: 'p1', playerName: 'alice', seconds: 40, share: 1 }]
+    },
+    players: [
+        { playerId: 'p1', playerName: 'alice', possessionSeconds: 40, xp: 400, mon: 1 },
+        { playerId: 'p2', playerName: 'bob', possessionSeconds: 10, xp: 100, mon: 0.8 }
+    ],
+    monEconomy: MON_ECONOMY
+};
+
+test('a conserving monEconomy report passes validation', () => {
+    assert.equal(validateReport(MON_REPORT), null);
+    assert.equal(validateMonEconomy(MON_ECONOMY), null);
+});
+
+test('a monEconomy report that does not conserve the pool is rejected', () => {
+    const broken = {
+        ...MON_ECONOMY,
+        carriedMicro: 1_000_000,
+        droppedMicro: 0,
+        unallocatedMicro: 0
+    };
+    assert.match(validateMonEconomy(broken), /conserve the pool/);
+    assert.match(
+        validateReport({ ...MON_REPORT, monEconomy: broken }),
+        /conserve the pool/
+    );
+});
+
+test('the settlement persists the round monEconomy and pays the carried balances', async () => {
+    const { deps, state } = makeDeps({ match: MATCH, onchain: ONCHAIN });
+
+    const result = await settleRound({ matchId: MATCH.matchId, report: MON_REPORT, deps });
+
+    assert.equal(result.httpStatus, 200);
+    assert.equal(state.match.settlement.monEconomy.poolMicro, 1_800_000);
+    assert.equal(state.match.result.monEconomy.carriedMicro, 1_800_000);
+
+    const streamed = state.streamCalls[0].rows;
+    assert.deepEqual(
+        streamed.map((row) => [row.playerName, row.amountMon]),
+        [
+            ['alice', 1],
+            ['bob', 0.8]
+        ]
+    );
+    // Carried MON became withdrawable rewards only through settlement.
+    assert.equal(state.rewards.get(rewardIdFor(MATCH.matchId, 'alice', 'stream')).amountMon, 1);
+    assert.equal(state.rewards.get(rewardIdFor(MATCH.matchId, 'bob', 'stream')).amountMon, 0.8);
+    assert.equal(state.users.get('alice').wonMon, 8.2);
+    assert.equal(state.users.get('bob').wonMon, 0.8);
 });

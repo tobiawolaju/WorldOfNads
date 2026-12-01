@@ -150,6 +150,11 @@ pub struct PlayerNet {
     /// Remaining slow/grab effect in milliseconds (0 when not slowed).
     #[serde(default)]
     pub sl: i64,
+    /// MON this player is carrying this round, in micro-MON (1 MON = 1_000_000).
+    /// Carried match MON is deliberately separate from settled/withdrawable MON:
+    /// it only becomes a payout through the round settlement report.
+    #[serde(default)]
+    pub cm: i64,
     /// Username is only present in full snapshots.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub u: Option<String>,
@@ -164,6 +169,18 @@ pub struct ItemNet {
     pub r: i64,
     pub h: i64,
     pub o: String,
+}
+
+/// A collectible MON drop left in the arena by an eliminated/leaving player.
+/// `m` is the amount in micro-MON, so the wire format never carries floats and
+/// the client can display the exact value the server is holding.
+#[derive(Serialize, Clone, PartialEq)]
+pub struct MonDropNet {
+    pub i: String,
+    pub x: i64,
+    pub y: i64,
+    pub z: i64,
+    pub m: i64,
 }
 
 #[derive(Serialize, Clone, PartialEq)]
@@ -185,8 +202,10 @@ pub struct StateFull {
     pub q: i64,
     pub players: Vec<PlayerNet>,
     pub chicken: ItemNet,
-    pub lootbox: ItemNet,
     pub items: Vec<ItemNet>,
+    /// Every uncollected MON drop in the arena. The list is authoritative and
+    /// small (one entry per eliminated carrier), so deltas carry it whole.
+    pub mon_drops: Vec<MonDropNet>,
     #[serde(rename = "match")]
     pub match_state: MatchNet,
 }
@@ -203,9 +222,9 @@ pub struct StateDelta {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chicken: Option<ItemNet>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub lootbox: Option<ItemNet>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub items: Option<Vec<ItemNet>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mon_drops: Option<Vec<MonDropNet>>,
     #[serde(skip_serializing_if = "Option::is_none", rename = "match")]
     pub match_state: Option<MatchNet>,
 }
@@ -265,6 +284,8 @@ pub enum ClientMessage {
     UseRequest(ItemRequest),
     #[serde(rename = "drop_request")]
     DropRequest(ItemRequest),
+    #[serde(rename = "mon_pickup_request")]
+    MonPickupRequest(MonPickupRequest),
     #[serde(rename = "request_full_state")]
     RequestFullState,
     #[serde(rename = "client_event")]
@@ -297,6 +318,11 @@ pub struct UpdateState {
 #[derive(Deserialize, Debug, Default)]
 pub struct ItemRequest {
     pub item_id: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Default)]
+pub struct MonPickupRequest {
+    pub drop_id: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Default)]

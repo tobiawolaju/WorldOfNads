@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" uid="uid://cpxr8331va5kq" path="res://assets/models/supply_drop_box_-_fortnite_0.png" id="6_mj4kx"]
 [ext_resource type="Texture2D" uid="uid://0n1vyqerl0u" path="res://assets/img/chick.png" id="6_ror3w"]
 [ext_resource type="Texture2D" uid="uid://eflq4jdanl1h" path="res://assets/models/supply_drop_box_-_fortnite_1.png" id="7_ror3w"]
+[ext_resource type="Shader" uid="uid://dqg85vp5she" path="res://assets/shaders/outline.gdshader" id="11_bn2m8"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_oipnb"]
 size = Vector3(0.5, 0.5, 0.5)
@@ -228,6 +229,12 @@ height = 0.86040235
 radius = 0.1
 height = 0.2
 
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_y1d6s"]
+render_priority = 0
+shader = ExtResource("11_bn2m8")
+shader_parameter/color = Color(0, 0, 0, 1)
+shader_parameter/size = 1.01999999955296
+
 [node name="Pickup" type="RigidBody3D" unique_id=408056980]
 collision_layer = 8
 continuous_cd = true
@@ -237,25 +244,9 @@ script = ExtResource("1_jjeh5")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.51843774, 0)
 shape = SubResource("BoxShape3D_oipnb")
 
-[node name="loot" type="Node3D" parent="." unique_id=350117191]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.148, 0)
-visible = false
-
-[node name="loot" type="MeshInstance3D" parent="loot" unique_id=754833013]
-transform = Transform3D(0.003, 0, -9.313226e-12, 0, 0.003, 0, 9.313226e-12, 0, 0.003, 0, 0, 0)
-visible = false
-material_override = SubResource("StandardMaterial3D_j61ql")
-cast_shadow = 0
-mesh = SubResource("ArrayMesh_bloei")
-
-[node name="Cube_7879" type="Node3D" parent="loot" unique_id=665356524]
-transform = Transform3D(0.002, 0, 0, 0, 0.002, 0, 0, 0, 0.002, 0, 0, 0)
-
-[node name="Cube_7879_Pinata_0" type="MeshInstance3D" parent="loot/Cube_7879" unique_id=908415931]
-mesh = SubResource("ArrayMesh_nh6lv")
-
 [node name="powerup" type="Node3D" parent="." unique_id=2112767107]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.148, 0)
+visible = false
 
 [node name="powerup" type="MeshInstance3D" parent="powerup" unique_id=862301191]
 transform = Transform3D(0.5764323, 0, 0.81714493, 0, 1, 0, -0.81714493, 0, 0.5764323, 0, 0.1104306, 0)
@@ -322,3 +313,4 @@ visible = false
 material_override = SubResource("StandardMaterial3D_hqyie")
 cast_shadow = 0
 mesh = SubResource("SphereMesh_ror3w")
+

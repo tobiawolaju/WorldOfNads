@@ -1,6 +1,6 @@
 extends RigidBody3D
 class_name LocalPickup
-## Pickup item: the power-ups and the objective items (chicken / lootbox).
+## Pickup item: the power-ups and the objective chicken.
 ##
 ## The SERVER owns every item's spawn spot and who is carrying it. Clients mirror
 ## the server position (apply_server_spawn) and hide a power-up while it is in
@@ -18,8 +18,7 @@ class_name LocalPickup
 ## Jolt simulates the fall, so the item lands on the terrain and stays there.
 ##
 ## player.gd finds these through the "local_pickup_items" group. They must NOT be
-## added to the "pickup_items" group (that group was reserved for the old
-## server-synced chicken and lootbox).
+## added to the "pickup_items" group (that group is reserved for the chicken).
 
 signal picked_up(item: RigidBody3D)
 signal dropped(item: RigidBody3D)
@@ -35,8 +34,7 @@ enum PowerUpMode {
 	TWIN,           # spawn a decoy clone that mirrors your movement for 8s
 	SMOKE_GRENADE,  # temporary smoke cloud that blocks vision
 	MEGA_LEAP,      # one super high jump, consumed on use
-	CHICKEN,        # the objective chicken — server tracks its holder (winner)
-	LOOTBOX         # the objective lootbox — server tracks its holder (2nd place)
+	CHICKEN         # the objective chicken — server tracks its holder (winner)
 }
 
 const POWER_UP_LABELS := {
@@ -45,7 +43,6 @@ const POWER_UP_LABELS := {
 	PowerUpMode.SMOKE_GRENADE: "SMOG",
 	PowerUpMode.MEGA_LEAP: "LEAP",
 	PowerUpMode.CHICKEN: "CHICKEN",
-	PowerUpMode.LOOTBOX: "LOOTBOX",
 }
 
 ## One color per power-up. Drives both the pickup's mesh tint and the HUD Action
@@ -56,13 +53,10 @@ const POWER_UP_COLORS := {
 	PowerUpMode.SMOKE_GRENADE: Color(0.7333333, 0.5607843, 0.9372549), # #bb8fef
 	PowerUpMode.MEGA_LEAP: Color(0.65, 0.3, 1.0), # purple
 	PowerUpMode.CHICKEN: Color(0.98, 0.8, 0.3), # gold
-	PowerUpMode.LOOTBOX: Color(0.35, 0.68, 1.0), # blue
 }
 
-## Mesh tints while an objective item is being carried. The chicken rides the
-## back in yellow, the lootbox in purple; both return to white on release.
+## Mesh tint while the chicken is being carried. It returns to white on release.
 const HELD_CHICKEN_TINT := Color(1.0, 0.9, 0.1)
-const HELD_LOOTBOX_TINT := Color(0.65, 0.3, 1.0)
 
 @export var power_up_mode: PowerUpMode = PowerUpMode.NONE
 
@@ -73,15 +67,13 @@ func power_up_color() -> Color:
 	return POWER_UP_COLORS.get(power_up_mode, Color.WHITE)
 
 
-# Objective items (chicken / lootbox) report their hold state to the server so
-# it can resolve the match winner. Returns the item id string the server's
-# pickup_request / drop_request protocol understands, or "" for normal pickups.
+# The objective chicken reports its hold state to the server so it can resolve
+# the match winner. Returns the item id string the server's pickup_request /
+# drop_request protocol understands, or "" for normal pickups.
 func objective_item_id() -> String:
 	match power_up_mode:
 		PowerUpMode.CHICKEN:
 			return "Chicken"
-		PowerUpMode.LOOTBOX:
-			return "LootBox"
 	return ""
 
 
@@ -221,7 +213,7 @@ func _ready() -> void:
 	# default priority of 0. Without this the copy can read the bone pose before
 	# it has been rewritten for this frame and the item trails by one frame.
 	process_priority = 100
-	# Layer 2 so the player Area3D (mask 2) detects it, like the chicken and lootbox.
+	# Layer 2 so the player Area3D (mask 2) detects it, like the chicken.
 	collision_layer = 2
 	# Layer 1 is the world/terrain. The mask has to include it or the item falls
 	# straight through the floor.
@@ -277,17 +269,13 @@ func is_power_up_item() -> bool:
 
 
 # Shows the one authored model that belongs to this pickup's mode in pickup.tscn:
-# "chick" for the objective chicken, "loot" for the objective lootbox and
-# "powerup" for any of the four power-ups. The other two stay hidden, including
-# for NONE pickups.
+# "chick" for the objective chicken and "powerup" for any of the four power-ups.
+# The other stays hidden, including for NONE pickups.
 func _apply_mode_visual() -> void:
 	var chick_visual := get_node_or_null("chick") as Node3D
-	var loot_visual := get_node_or_null("loot") as Node3D
 	var powerup_visual := get_node_or_null("powerup") as Node3D
 	if chick_visual != null:
 		chick_visual.visible = power_up_mode == PowerUpMode.CHICKEN
-	if loot_visual != null:
-		loot_visual.visible = power_up_mode == PowerUpMode.LOOTBOX
 	if powerup_visual != null:
 		powerup_visual.visible = is_power_up_item()
 
@@ -310,13 +298,11 @@ func _tint_mesh(color: Color) -> void:
 			mat.albedo_color = color
 
 
-# Yellow while the chicken is carried, purple while the lootbox is carried.
+# Yellow while the chicken is carried.
 func _held_tint_color() -> Color:
 	match power_up_mode:
 		PowerUpMode.CHICKEN:
 			return HELD_CHICKEN_TINT
-		PowerUpMode.LOOTBOX:
-			return HELD_LOOTBOX_TINT
 	return Color.WHITE
 
 
@@ -324,9 +310,9 @@ func _held_tint_color() -> Color:
 func can_pick_up() -> bool:
 	if not can_be_picked or is_held or _awaiting_server_spawn:
 		return false
-	# Objective items (chicken / lootbox) can be snatched off another player, so a
-	# remote hold does not block them. A carried power-up is "in inventory" and
-	# cannot be grabbed from its carrier.
+	# The objective chicken can be snatched off another player, so a remote hold
+	# does not block it. A carried power-up is "in inventory" and cannot be
+	# grabbed from its carrier.
 	if remote_held and not is_objective_item():
 		return false
 	return true
@@ -342,8 +328,8 @@ func pick_up(by: Node3D) -> bool:
 	holder = by
 	is_held = true
 	# Ordinary pickups hide while carried (the HUD indicator is the only
-	# feedback); objective items (chicken / lootbox) stay visible so the holder
-	# sees them riding on their back, tinted yellow (chicken) or purple (lootbox).
+	# feedback); the chicken stays visible so the holder sees it riding on their
+	# back, tinted yellow.
 	if not is_objective_item():
 		visible = false
 	else:

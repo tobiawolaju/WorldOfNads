@@ -24,10 +24,9 @@
 [ext_resource type="FontFile" uid="uid://y4skjn4e2mya" path="res://assets/fonts/font2.ttf" id="15_ptr5m"]
 [ext_resource type="Texture2D" uid="uid://b4672bxcnnqg3" path="res://assets/img/ui/jump1x.png" id="15_qpprf"]
 [ext_resource type="Script" uid="uid://dhnpfn43cfci0" path="res://scripts/ui/bus_path_overlay.gd" id="16_bus_path"]
-[ext_resource type="Script" path="res://scripts/ui/countdown_pulse.gd" id="17_countdown_pulse"]
+[ext_resource type="Script" uid="uid://d1k1bq8agnlhw" path="res://scripts/ui/countdown_pulse.gd" id="17_countdown_pulse"]
 [ext_resource type="Texture2D" uid="uid://b1dshb0rdnrg1" path="res://assets/img/energy.png" id="21_gltyx"]
 [ext_resource type="Texture2D" uid="uid://ceofg5yk6faak" path="res://assets/img/gem.png" id="22_mgfyp"]
-[ext_resource type="Texture2D" uid="uid://ceofg5yk6lkbk" path="res://assets/img/mon.png" id="23_ptr5m"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_q62xx"]
 shader = ExtResource("11_3swnk")
@@ -263,7 +262,7 @@ offset_bottom = 40.0
 
 [node name="Node2" type="Node" parent="CanvasLayer/BoxContainer" unique_id=802481236]
 
-[node name="Minimap" type="Control" parent="CanvasLayer/BoxContainer/Node2" unique_id=43787215 node_paths=PackedStringArray("background_texture", "minimap_container", "player_pointer", "chicken_pointer", "lootbox_pointer", "pickup_pointer", "storm_overlay", "bus_path_overlay", "shade_overlay")]
+[node name="Minimap" type="Control" parent="CanvasLayer/BoxContainer/Node2" unique_id=43787215 node_paths=PackedStringArray("background_texture", "minimap_container", "player_pointer", "chicken_pointer", "pickup_pointer", "storm_overlay", "bus_path_overlay", "shade_overlay")]
 custom_minimum_size = Vector2(60, 60)
 clip_contents = true
 layout_mode = 3
@@ -280,7 +279,6 @@ background_texture = NodePath("MinimapBackground")
 minimap_container = NodePath(".")
 player_pointer = NodePath("Pointer")
 chicken_pointer = NodePath("ChickenPointer")
-lootbox_pointer = NodePath("LootBoxPointer")
 pickup_pointer = NodePath("PickupsPointer")
 storm_overlay = NodePath("StormOverlay")
 bus_path_overlay = NodePath("BusPath")
@@ -395,23 +393,6 @@ layout_mode = 0
 offset_right = 40.0
 offset_bottom = 23.0
 
-[node name="LootBoxPointer" type="TextureRect" parent="CanvasLayer/BoxContainer/Node2/Minimap" unique_id=146359137]
-z_index = 11
-custom_minimum_size = Vector2(18, 18)
-layout_mode = 0
-offset_left = 44.999996
-offset_top = 46.0
-offset_right = 62.999996
-offset_bottom = 64.0
-texture = ExtResource("6_gltyx")
-expand_mode = 1
-stretch_mode = 4
-
-[node name="Label" type="Label" parent="CanvasLayer/BoxContainer/Node2/Minimap/LootBoxPointer" unique_id=1418948445]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 23.0
-
 [node name="PickupsPointer" type="TextureRect" parent="CanvasLayer/BoxContainer/Node2/Minimap" unique_id=259660790]
 visible = false
 z_index = 11
@@ -456,13 +437,13 @@ size_flags_vertical = 4
 
 [node name="Countdown" type="Label" parent="CanvasLayer/BoxContainer/Node2/BoxContainer" unique_id=1849541613]
 layout_mode = 2
-script = ExtResource("17_countdown_pulse")
 theme_override_colors/font_shadow_color = Color(0.5318954, 6.2329323e-06, 0.3624405, 0.44313726)
 theme_override_fonts/font = ExtResource("3_apjy4")
 theme_override_font_sizes/font_size = 16
 text = "Searching for Server"
 horizontal_alignment = 1
 uppercase = true
+script = ExtResource("17_countdown_pulse")
 
 [node name="BoxContainer2" type="BoxContainer" parent="CanvasLayer/BoxContainer/Node2" unique_id=1306771986]
 visible = false
@@ -727,12 +708,13 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -228.0
+offset_left = -233.0
 offset_top = -238.0
-offset_right = -119.0
+offset_right = -124.0
 offset_bottom = -213.0
 grow_horizontal = 0
 grow_vertical = 0
+theme_override_colors/font_color = Color(1, 1, 0, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.5254902)
 theme_override_constants/outline_size = 12
 theme_override_fonts/font = ExtResource("14_48y67")
@@ -745,31 +727,30 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -62.0
-offset_top = 51.0
-offset_right = -38.0
-offset_bottom = 67.0
+offset_left = -89.0
+offset_top = 32.0
+offset_right = -48.0
+offset_bottom = 52.0
 grow_horizontal = 0
-theme_override_colors/font_color = Color(1, 1, 0, 1)
+theme_override_colors/font_color = Color(1, 0.9764706, 0.44313726, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.09803922)
 theme_override_constants/shadow_offset_x = -5
 theme_override_constants/shadow_offset_y = 5
 theme_override_constants/outline_size = 0
 theme_override_constants/shadow_outline_size = 0
 theme_override_fonts/font = ExtResource("3_apjy4")
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 20
 text = "0.00"
 horizontal_alignment = 2
 
 [node name="TextureRect2" type="TextureRect" parent="XPstream" unique_id=1808030459]
-modulate = Color(1, 1, 0, 1)
 custom_maximum_size = Vector2(25, 25)
 layout_mode = 0
 offset_left = -30.0
 offset_top = 2.5
 offset_right = -5.0
 offset_bottom = 27.5
-scale = Vector2(0.8, 0.8)
+scale = Vector2(1.5, 1.5)
 texture = ExtResource("21_gltyx")
 
 [node name="MONstream" type="Label" parent="." unique_id=366851244]
@@ -777,12 +758,12 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -129.0
-offset_top = 51.0
-offset_right = -97.0
-offset_bottom = 71.0
+offset_left = -163.0
+offset_top = 32.0
+offset_right = -121.0
+offset_bottom = 52.0
 grow_horizontal = 0
-theme_override_colors/font_color = Color(0.4392157, 0.023529412, 0.99607843, 1)
+theme_override_colors/font_color = Color(0.9607843, 0.50980395, 1, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.14901961)
 theme_override_constants/shadow_offset_x = -5
 theme_override_constants/shadow_offset_y = 5
@@ -800,10 +781,11 @@ offset_left = -30.0
 offset_top = 2.5
 offset_right = -5.0
 offset_bottom = 27.5
-scale = Vector2(0.8, 0.8)
+scale = Vector2(1.5, 1.5)
 texture = ExtResource("22_mgfyp")
 
 [node name="PrizePool" type="Label" parent="." unique_id=1341296255]
+visible = false
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
@@ -813,6 +795,7 @@ offset_top = 51.0
 offset_right = -168.0
 offset_bottom = 71.0
 grow_horizontal = 0
+theme_override_colors/font_color = Color(0.32927477, 0.61539143, 0.99875706, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.14901961)
 theme_override_constants/shadow_offset_x = -5
 theme_override_constants/shadow_offset_y = 5
@@ -824,12 +807,13 @@ text = "0.00"
 horizontal_alignment = 2
 
 [node name="TextureRect2" type="TextureRect" parent="PrizePool" unique_id=671757545]
+modulate = Color(0.09019608, 1, 1, 1)
 custom_maximum_size = Vector2(25, 25)
 layout_mode = 0
 offset_left = -30.0
 offset_right = -5.0
 offset_bottom = 25.0
-texture = ExtResource("23_ptr5m")
+texture = ExtResource("22_mgfyp")
 
 [node name="HealthBar" type="ProgressBar" parent="." unique_id=385514625]
 layout_mode = 1

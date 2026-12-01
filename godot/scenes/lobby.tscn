@@ -117,10 +117,6 @@ weapon_kind = 5
 transform = Transform3D(0.3085968, 0, -0.9511929, 0, 1, 0, 0.9511929, 0, 0.3085968, 34.57085, 1.637059, -36.59113)
 power_up_mode = 5
 
-[node name="LootBox" parent="." unique_id=531383377 instance=ExtResource("11_yad6j")]
-transform = Transform3D(0.3085968, 0, -0.9511929, 0, 1, 0, 0.9511929, 0, 0.3085968, 35.05118, 1.637059, -36.197308)
-power_up_mode = 6
-
 [node name="Bus" parent="." unique_id=1811375150 instance=ExtResource("11_m1sns")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 60, 0)
 radius = 28.0

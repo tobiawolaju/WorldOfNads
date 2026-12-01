@@ -64,7 +64,7 @@ class BotMotion:
 	var feet_offset_y: float = 0.0 # rig-origin to feet offset (local Y of capsule bottom)
 	# Hive-mind goal (assigned centrally at low frequency). Overrides orbit when set.
 	var goal_node: Node3D = null
-	var goal_kind: String = "" # "chicken","lootbox","powerup","weapon"
+	var goal_kind: String = "" # "chicken","powerup","weapon"
 	var action_cooldown: float = 0.0
 	var held_item: Node = null
 	var held_kind: String = ""
@@ -495,7 +495,6 @@ func _tick_hive_mind(delta: float) -> void:
 		return
 
 	var chicken := _find_pickup_objective("Chicken")
-	var lootbox := _find_pickup_objective("LootBox")
 	var powerups := _find_available_powerups()
 	var weapons := _find_available_weapons()
 	var sim_ids: Array = _bot_sim_set.keys()
@@ -504,7 +503,6 @@ func _tick_hive_mind(delta: float) -> void:
 		sim_ids.sort()
 
 	var want_chicken := 3
-	var want_lootbox := 3
 	for idx in sim_ids:
 		var i := int(idx)
 		if i < 0 or i >= _bot_motions.size():
@@ -543,17 +541,13 @@ func _tick_hive_mind(delta: float) -> void:
 			motion.goal_node = chicken
 			motion.goal_kind = "chicken"
 			want_chicken -= 1
-		elif lootbox != null and want_lootbox > 0 and _pickup_grabbable(lootbox):
-			motion.goal_node = lootbox
-			motion.goal_kind = "lootbox"
-			want_lootbox -= 1
 		else:
 			# Opportunistic: nearest useful pickup to this bot.
 			_assign_opportunistic_goal(motion, powerups, weapons)
 
 
 func _find_pickup_objective(item_id: String) -> Node3D:
-	# Objective items are LocalPickup nodes (CHICKEN/LOOTBOX) in lobby.
+	# The objective chicken is a LocalPickup node (CHICKEN mode) in the lobby.
 	var group := "local_pickup_items"
 	for n in get_tree().get_nodes_in_group(group):
 		if not is_instance_valid(n):

@@ -1105,6 +1105,11 @@ async fn handle_client_message(handle: &RoomHandle, player_id: &str, conn_id: u6
                 room.drop_request(player_id, item_id, now_ms());
             }
         }
+        "mon_pickup_request" => {
+            if let Some(drop_id) = data.get("drop_id").and_then(|v| v.as_str()) {
+                room.mon_pickup_request(player_id, drop_id, now_ms());
+            }
+        }
         "request_full_state" => room.request_full_state(player_id),
         "client_event" => {
             let event_type: String = data

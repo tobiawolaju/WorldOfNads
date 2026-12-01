@@ -9,9 +9,11 @@
 //   3. the match record's result + settlement status (`matches/<id>`),
 //   4. an on-chain payout when the round has exactly one prize winner.
 //
-// The lootbox is settled first: its holders were paid MON while they carried it
-// (Whitepaper 5.4), so those rows exist before the pool's remainder is handed to
-// the final holder. See `reconcileLootBox`.
+// Match MON is internal during the round: the server splits the funded pool
+// across the roster and tracks carried/dropped/collected balances. It becomes a
+// withdrawable reward only here, when the round result is settled. The on-chain
+// vault is the same funded pool the old lootbox used; this module reconciles the
+// carried balances against it and pays whatever the contract still holds.
 //
 // The order matters: the ledger is written first, so a chain outage can never
 // lose a result. Every write is idempotent per match id, so the room server's
@@ -117,6 +119,12 @@ export function validateReport(report) {
         if (typeof player.playerName !== 'string' || !player.playerName) {
             return 'every player needs a playerName';
         }
+        if (player.mon !== undefined) {
+            const mon = Number(player.mon);
+            if (!Number.isFinite(mon) || mon < 0) {
+                return 'player.mon must be a non-negative number';
+            }
+        }
     }
     if (report.winner !== null && report.winner !== undefined) {
         if (typeof report.winner !== 'object' || typeof report.winner.playerId !== 'string' || !report.winner.playerId) {
@@ -126,23 +134,45 @@ export function validateReport(report) {
             return 'the winner needs a playerName';
         }
     }
-    if (report.lootboxHolder !== null && report.lootboxHolder !== undefined) {
-        if (
-            typeof report.lootboxHolder !== 'object' ||
-            typeof report.lootboxHolder.playerId !== 'string' ||
-            !report.lootboxHolder.playerId
-        ) {
-            return 'the lootbox holder needs a playerId';
-        }
-    }
-    if (report.lootboxSteals !== undefined) {
-        const steals = Number(report.lootboxSteals);
-        if (!Number.isFinite(steals) || steals < 0) {
-            return 'lootboxSteals must be a non-negative number';
-        }
+    if (report.monEconomy !== undefined) {
+        const economyError = validateMonEconomy(report.monEconomy);
+        if (economyError) return economyError;
     }
     if (report.endedAt !== undefined && !Number.isFinite(Number(report.endedAt))) {
         return 'endedAt must be a number';
+    }
+    return null;
+}
+
+/**
+ * Validates the round's internal MON conservation record.
+ *
+ * `poolMicro` is the funded match pool in micro-MON. Carried + dropped +
+ * unallocated must equal it exactly; `collectedMicro` is informational because
+ * collected coins are already part of a carrier's balance. A report that does
+ * not conserve the pool is rejected rather than settled.
+ */
+export function validateMonEconomy(economy) {
+    if (!economy || typeof economy !== 'object' || Array.isArray(economy)) {
+        return 'monEconomy must be an object';
+    }
+    const fields = [
+        'poolMicro',
+        'allocatedMicro',
+        'carriedMicro',
+        'droppedMicro',
+        'collectedMicro',
+        'unallocatedMicro'
+    ];
+    for (const field of fields) {
+        const value = Number(economy[field]);
+        if (!Number.isFinite(value) || value < 0 || !Number.isInteger(value)) {
+            return `monEconomy.${field} must be a non-negative integer`;
+        }
+    }
+    const conserved = economy.carriedMicro + economy.droppedMicro + economy.unallocatedMicro;
+    if (conserved !== economy.poolMicro) {
+        return 'monEconomy must conserve the pool: poolMicro = carriedMicro + droppedMicro + unallocatedMicro';
     }
     return null;
 }
@@ -155,10 +185,10 @@ export function validateReport(report) {
  * were never escrowed fall back to the contract's published shares of the gross
  * prize so their ledger still adds up.
  *
- * `box` is the reconciled lootbox (see `reconcileLootBox`): the MON each holder
- * already streamed out of it on-chain, and what is left for the final holder.
- * Without it the whole pool is credited to the holder, which is the off-chain
- * behaviour (no escrow, no stream, nobody to pay early).
+ * `box` is the reconciled on-chain MON pool (see `reconcileLootBox`): the MON
+ * each carrier was paid at settlement, and what is left for the contract's
+ * fallback recipient. Without it the whole pool is credited off-chain using the
+ * same split the HUD showed.
  */
 export function buildPayouts({ match, report, onchain, box }) {
     const grossMon = parsePrizeMon(match);
@@ -251,7 +281,8 @@ export function buildPayouts({ match, report, onchain, box }) {
         lootBoxPoolMon,
         lootBoxPayoutMon,
         payouts,
-        totalMon
+        totalMon,
+        monEconomy: report.monEconomy || null
     };
 }
 
@@ -591,6 +622,7 @@ export async function settleRound({ matchId, report, deps }) {
             reason: report.reason,
             settledAt,
             error: chainReadError,
+            monEconomy: report.monEconomy || null,
             payouts: []
         };
         await deps.updateMatchRecord(matchId, {
@@ -762,6 +794,7 @@ export async function settleRound({ matchId, report, deps }) {
         lootBoxPoolMon: ledger.lootBoxPoolMon,
         lootBoxPayoutMon: ledger.lootBoxPayoutMon,
         totalMon: ledger.totalMon,
+        monEconomy: ledger.monEconomy,
         payouts: ledger.payouts,
         rewardIds,
         winsCredited,

@@ -54,6 +54,61 @@ pub struct PlayerResult {
     pub mon: f64,
 }
 
+/// One balance-changing MON event in the round's economic ledger.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonLedgerEvent {
+    /// Unique event id (`mon-evt-<n>`), so the ledger can be de-duplicated.
+    pub id: String,
+    /// `allocate`, `drop`, `collect`, `unallocated` (more may be added).
+    pub event: String,
+    pub player_id: String,
+    pub drop_id: String,
+    /// Amount in micro-MON (1 MON = 1_000_000).
+    pub amount_micro: i64,
+    pub at_ms: i64,
+}
+
+/// A player's carried MON at the moment the round ended.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonPlayerBalance {
+    pub player_id: String,
+    pub player_name: String,
+    pub carried_micro: i64,
+}
+
+/// An uncollected MON drop left in the arena at the bell.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonDropRef {
+    pub drop_id: String,
+    pub owner_id: String,
+    pub amount_micro: i64,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+/// The round's MON conservation record.
+///
+/// Invariant: `poolMicro == carriedMicro + droppedMicro + unallocatedMicro`.
+/// `collectedMicro` is informational (how much moved through drops); it is
+/// already included in `carriedMicro` because collected coins are carried.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonEconomyReport {
+    pub pool_micro: i64,
+    pub allocated_micro: i64,
+    pub carried_micro: i64,
+    pub dropped_micro: i64,
+    pub collected_micro: i64,
+    pub unallocated_micro: i64,
+    pub players: Vec<MonPlayerBalance>,
+    pub uncollected_drops: Vec<MonDropRef>,
+    pub events: Vec<MonLedgerEvent>,
+}
+
 /// One player's share of the prize.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,12 +158,9 @@ pub struct RoundResult {
     pub winner: Option<Winner>,
     pub split: Split,
     pub players: Vec<PlayerResult>,
-    /// Who was carrying the lootbox when the round ended.
-    pub lootbox_holder: Option<PlayerRef>,
-    /// How many times the lootbox changed hands during the round. Each steal
-    /// burns `GAS_PER_STEAL` out of the pool on-chain, so the control plane
-    /// needs the count to reconcile the box before it settles the match.
-    pub lootbox_steals: u32,
+    /// The round's carried/dropped/unallocated MON accounting. The control plane
+    /// persists the whole report, so this is the authoritative economic record.
+    pub mon_economy: MonEconomyReport,
 }
 
 /// The body posted to the control plane.
@@ -514,11 +566,35 @@ mod tests {
                     xp: 120.5,
                     mon: 0.25,
                 }],
-                lootbox_holder: Some(PlayerRef {
-                    player_id: "p2".to_string(),
-                    player_name: "bob".to_string(),
-                }),
-                lootbox_steals: 3,
+                mon_economy: MonEconomyReport {
+                    pool_micro: 1_000_000,
+                    allocated_micro: 1_000_000,
+                    carried_micro: 250_000,
+                    dropped_micro: 500_000,
+                    collected_micro: 0,
+                    unallocated_micro: 250_000,
+                    players: vec![MonPlayerBalance {
+                        player_id: "p1".to_string(),
+                        player_name: "alice".to_string(),
+                        carried_micro: 250_000,
+                    }],
+                    uncollected_drops: vec![MonDropRef {
+                        drop_id: "mon-1".to_string(),
+                        owner_id: "p2".to_string(),
+                        amount_micro: 500_000,
+                        x: 1.0,
+                        y: 1.0,
+                        z: 1.0,
+                    }],
+                    events: vec![MonLedgerEvent {
+                        id: "mon-evt-1".to_string(),
+                        event: "allocate".to_string(),
+                        player_id: "p1".to_string(),
+                        drop_id: String::new(),
+                        amount_micro: 250_000,
+                        at_ms: 1_700_000_000_000,
+                    }],
+                },
             },
         }
     }
@@ -557,7 +633,10 @@ mod tests {
         assert_eq!(parsed["players"][0]["possessionSeconds"], 42.0);
         assert_eq!(parsed["players"][0]["xp"], 120.5);
         assert_eq!(parsed["players"][0]["mon"], 0.25);
-        assert_eq!(parsed["lootboxHolder"]["playerName"], "bob");
+        assert_eq!(parsed["monEconomy"]["poolMicro"], 1_000_000);
+        assert_eq!(parsed["monEconomy"]["carriedMicro"], 250_000);
+        assert_eq!(parsed["monEconomy"]["droppedMicro"], 500_000);
+        assert_eq!(parsed["monEconomy"]["uncollectedDrops"][0]["dropId"], "mon-1");
     }
 
     #[tokio::test]

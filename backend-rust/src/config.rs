@@ -86,26 +86,22 @@ pub const XP_PER_SEC: f64 = 10.0;
 pub const XP_CHICKEN_RADIUS: f64 = 8.0;
 pub const REWARD_TICK_INTERVAL_SEC: f64 = 1.0;
 
-// Lootbox economy (Whitepaper 5.4).
+// MON loot economy.
 //
-// The box is not a trophy handed to the last holder: it is a pot that pays out
-// while the round runs. Whichever player carries it streams MON out of it, and
-// every time it changes hands the steal burns GAS_PER_STEAL out of it. Whatever
-// is left when the bell rings goes to the final holder. That is what makes the
-// HUD value fall in real time, and what turns "fight now or steal later" into a
-// decision.
-//
-/// Share of the pool a single holder would stream if they held it for the whole
-/// round. The remainder (plus whatever the clock does not consume) is the final
-/// holder's settle payout, so the box is never fully drained by streaming.
-pub const MON_STREAM_POOL_SHARE: f64 = 0.6;
-/// What one steal burns from the box, in MON. Mirrors
-/// `WONsLootBox.GAS_PER_STEAL` (0.001 ether) so the HUD's live value matches
-/// what the contract will actually pay.
-pub const LOOTBOX_STEAL_COST_MON: f64 = 0.001;
-// The MON stream is not configured here any more: it is derived from the
-// match's real lootbox pool (see `world::mon_stream_per_sec`), so a room with no
-// prize streams nothing instead of inventing one.
+// The match's funded MON pool (the same pool the old lootbox used, 0.18 x the
+// gross prize) is split equally across the eligible roster when the match
+// starts. Players carry their share; an elimination or a leave drops the
+// carrier's remaining balance as a physical coin, and anyone can collect it.
+// The pool is never minted in-game: the server only redistributes what the
+// match record funded, and the settlement report accounts for every unit.
+pub const MON_MICRO_PER_MON: i64 = 1_000_000;
+/// How close a player must be to a MON drop to collect it (3D metres).
+pub const MON_PICKUP_RANGE: f64 = 2.5;
+/// A hard cap so a pathological round cannot allocate unbounded drop state.
+pub const MON_MAX_DROPS: usize = 256;
+/// Keep the in-memory economic ledger bounded; the settlement report carries
+/// the full accounting summary and the most recent events.
+pub const MON_MAX_LEDGER: usize = 512;
 
 // Item spawns.
 //

@@ -10,21 +10,7 @@ use serde_json::{json, Value};
 
 use crate::config::*;
 use crate::protocol::*;
-use crate::settlement::{PlayerRef, PlayerResult, RoundResult, Share, Split, Winner};
-
-/// MON per second the lootbox stream shows for a given pool.
-///
-/// The stream is real money, not a pace indicator: the holder earns this and the
-/// control plane commits it on-chain (`batchStream`) before the match settles.
-/// `MON_STREAM_POOL_SHARE` of the pool streams out over a full round; the rest
-/// stays in the box for whoever holds it at the bell, so a single camper cannot
-/// drain the whole pot and the settle payout still means something.
-pub fn mon_stream_per_sec(pool_mon: f64) -> f64 {
-    if !pool_mon.is_finite() || pool_mon <= 0.0 {
-        return 0.0;
-    }
-    pool_mon * MON_STREAM_POOL_SHARE / MATCH_DURATION_SECONDS
-}
+use crate::settlement::{PlayerResult, RoundResult, Share, Split, Winner};
 
 #[derive(Clone)]
 pub struct Reward {
@@ -65,6 +51,36 @@ pub struct Player {
     /// Server-authoritative grab/slow effect applied by another player.
     pub slowed_until_ms: i64,
     pub last_grab_at_ms: i64,
+    /// MON carried this round, in micro-MON. This is match money, not a
+    /// withdrawable balance: it becomes a settlement payout only through the
+    /// round report. Every change goes through the MON ledger.
+    pub carried_mon: i64,
+}
+
+/// A physical MON coin left in the arena by an eliminated/leaving carrier.
+#[derive(Clone)]
+pub struct MonDrop {
+    pub id: String,
+    /// Who dropped it. Kept for the ledger/feed, never used for ownership:
+    /// anyone can collect an uncollected drop.
+    pub owner_id: String,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub amount_micro: i64,
+    pub created_at_ms: i64,
+}
+
+/// One immutable MON balance-change record. `id` is the unique transaction id
+/// the settlement report carries, so the control plane can de-duplicate.
+#[derive(Clone)]
+pub struct MonLedgerEntry {
+    pub id: String,
+    pub event: String,
+    pub player_id: String,
+    pub drop_id: String,
+    pub amount_micro: i64,
+    pub at_ms: i64,
 }
 
 #[derive(Clone)]
@@ -102,8 +118,8 @@ pub struct RecipientState {
     pub last_sent_players: HashMap<String, PlayerNet>,
     pub last_sent_player_at: HashMap<String, i64>,
     pub last_sent_chicken: Option<ItemNet>,
-    pub last_sent_lootbox: Option<ItemNet>,
     pub last_sent_items: Option<Vec<ItemNet>>,
+    pub last_sent_mon_drops: Option<Vec<MonDropNet>>,
     pub last_sent_match: Option<MatchNet>,
     pub last_full_snapshot_at: i64,
     pub last_match_heartbeat_at: i64,
@@ -115,8 +131,8 @@ impl RecipientState {
             last_sent_players: HashMap::new(),
             last_sent_player_at: HashMap::new(),
             last_sent_chicken: None,
-            last_sent_lootbox: None,
             last_sent_items: None,
+            last_sent_mon_drops: None,
             last_sent_match: None,
             last_full_snapshot_at: 0,
             last_match_heartbeat_at: 0,
@@ -143,7 +159,6 @@ pub struct TickOutput {
 pub struct Room {
     pub players: HashMap<String, Player>,
     pub chicken: Item,
-    pub lootbox: Item,
     pub power_ups: HashMap<String, Item>,
     /// Server-spawned weapon pickups, keyed by WEAPON_IDS. Same contract as the
     /// power-ups: the server owns the spot and the holder, the client only shows
@@ -163,18 +178,31 @@ pub struct Room {
     pub match_started_this_round: bool,
     pub min_players_to_start: usize,
     pub max_players: Option<usize>,
-    /// The lootbox pool this room's match actually pays out, in MON.
+    /// The MON pool this room's match actually funds, in MON.
     ///
     /// Comes from the match record (0.18 x the gross prize, the same split the
     /// escrow applies). A room with no match — the shared training lobby, or the
     /// `default` room a client falls back to — has no escrow and therefore no
-    /// pool: it streams nothing and the HUD says so, instead of advertising a
-    /// prize that will never be paid.
+    /// pool: it allocates nothing instead of inventing money.
     pub loot_box_pool_mon: f64,
-    /// How many times the lootbox has changed hands this round. Every steal
-    /// burns `LOOTBOX_STEAL_COST_MON` out of the pool (Whitepaper 5.4) and is
-    /// replayed on-chain by the control plane at settlement.
-    pub lootbox_steals: u32,
+    /// The funded pool converted to micro-MON for exact integer accounting.
+    pub mon_pool_micro: i64,
+    /// The part of the pool that could not be split equally across the roster
+    /// (integer remainder) and is therefore not carried by anyone.
+    pub mon_unallocated_micro: i64,
+    /// How much was handed out at match start.
+    pub mon_allocated_micro: i64,
+    /// Total collected from drops this round (informational; already included
+    /// in the carriers' balances).
+    pub mon_collected_micro: i64,
+    /// True once the pool was allocated for this round. Late joiners get 0.
+    pub mon_allocated: bool,
+    /// Uncollected physical drops, keyed by drop id.
+    pub mon_drops: HashMap<String, MonDrop>,
+    pub mon_drop_seq: i64,
+    pub mon_event_seq: i64,
+    /// Bounded, append-only balance-change ledger for the round.
+    pub mon_ledger: Vec<MonLedgerEntry>,
     pub match_start_countdown: f64,
     pub storm_radius: f64,
     pub storm_shrink_timer: f64,
@@ -188,7 +216,7 @@ pub struct Room {
     /// The round result captured at the moment the round ended.
     ///
     /// It has to be captured *before* `reset_round_for_next_batch` clears the
-    /// players: possession totals, XP and the lootbox holder all live on the
+    /// players: possession totals, XP and carried MON all live on the
     /// players. The tick hands it to the caller once, then it is `None` again.
     pub pending_settlement: Option<RoundResult>,
 }
@@ -206,7 +234,6 @@ impl Room {
         let mut room = Room {
             players: HashMap::new(),
             chicken: Item::new("Chicken"),
-            lootbox: Item::new("LootBox"),
             power_ups,
             weapons,
             player_cell_index: HashMap::new(),
@@ -226,7 +253,15 @@ impl Room {
             // Unset or `unlimited` means no cap, which is Node's default.
             max_players: max_players(),
             loot_box_pool_mon: 0.0,
-            lootbox_steals: 0,
+            mon_pool_micro: 0,
+            mon_unallocated_micro: 0,
+            mon_allocated_micro: 0,
+            mon_collected_micro: 0,
+            mon_allocated: false,
+            mon_drops: HashMap::new(),
+            mon_drop_seq: 0,
+            mon_event_seq: 0,
+            mon_ledger: Vec::new(),
             match_start_countdown: -1.0,
             storm_radius: STORM_START_RADIUS,
             storm_shrink_timer: 0.0,
@@ -280,6 +315,7 @@ impl Room {
             possession_since_ms: None,
             slowed_until_ms: 0,
             last_grab_at_ms: 0,
+            carried_mon: 0,
         };
         self.players.insert(id.to_string(), player);
         self.update_player_cell_index(id);
@@ -301,6 +337,12 @@ impl Room {
     pub fn remove_player(&mut self, id: &str, now: i64) -> Option<Vec<u8>> {
         if !self.players.contains_key(id) {
             return None;
+        }
+        // A voluntary leave (or an expired reconnect) drops the carrier's MON at
+        // their last position. A temporary disconnect only orphans the player, so
+        // a reconnect cannot duplicate the balance or create a second drop.
+        if self.match_running && now >= self.batch_reset_until_ms {
+            self.drop_carried_mon(id, "left", now);
         }
         self.drop_held_items_at_player(id);
         let player = self.players.remove(id).unwrap();
@@ -388,9 +430,6 @@ impl Room {
         if item_id == "Chicken" {
             return Some(&mut self.chicken);
         }
-        if item_id == "LootBox" {
-            return Some(&mut self.lootbox);
-        }
         if POWER_UP_IDS.iter().any(|x| *x == item_id) {
             return self.power_ups.get_mut(item_id);
         }
@@ -430,9 +469,6 @@ impl Room {
         self.chicken.is_held = false;
         self.chicken.holder_id = None;
         Self::place_item_at_random_spawn(&mut self.chicken, storm_radius);
-        self.lootbox.is_held = false;
-        self.lootbox.holder_id = None;
-        Self::place_item_at_random_spawn(&mut self.lootbox, storm_radius);
     }
 
     fn reset_chicken_state(&mut self) {
@@ -443,21 +479,13 @@ impl Room {
         self.chicken.vz = 0.0;
     }
 
-    fn reset_lootbox_state(&mut self) {
-        self.lootbox.is_held = false;
-        self.lootbox.holder_id = None;
-        self.lootbox.vx = 0.0;
-        self.lootbox.vy = 0.0;
-        self.lootbox.vz = 0.0;
-    }
-
     fn drop_held_items_at_player(&mut self, holder_id: &str) {
         let (px, py, pz) = match self.players.get(holder_id) {
             Some(p) => (p.x, p.y, p.z),
             None => (0.0, 0.0, 0.0),
         };
         let holder_exists = self.players.contains_key(holder_id);
-        let mut ids: Vec<String> = vec!["Chicken".to_string(), "LootBox".to_string()];
+        let mut ids: Vec<String> = vec!["Chicken".to_string()];
         for id in POWER_UP_IDS {
             ids.push(id.to_string());
         }
@@ -697,13 +725,6 @@ impl Room {
             }
         }
 
-        // A lootbox taken from another player is a steal: the stream follows the
-        // new holder and the box loses `LOOTBOX_STEAL_COST_MON` (Whitepaper 5.4).
-        // Picking the box off the ground after a drop is not a steal.
-        if item_id == "LootBox" && prev_holder_id.is_some() {
-            self.lootbox_steals = self.lootbox_steals.saturating_add(1);
-        }
-
         // Now update the item state.
         if let Some(item) = self.item_mut(item_id) {
             item.is_held = true;
@@ -811,8 +832,10 @@ impl Room {
     }
 
     /// Called when a player is eliminated (dies and respawns).
-    /// Resets their accumulated possession time to zero per the new rules.
+    /// Resets their accumulated possession time to zero per the new rules, and
+    /// turns whatever MON they were carrying into a collectible drop.
     pub fn handle_player_eliminated(&mut self, player_id: &str) {
+        let now = now_ms();
         if let Some(player) = self.players.get_mut(player_id) {
             player.accumulated_possession = 0.0;
             player.possession_since_ms = None;
@@ -823,6 +846,272 @@ impl Room {
                     self.reset_chicken_state();
                 }
             }
+        }
+        self.drop_carried_mon(player_id, "eliminated", now);
+    }
+
+    // -- MON economy -------------------------------------------------------
+
+    /// Split the match's funded MON pool equally across the eligible roster.
+    ///
+    /// Called exactly once when the match starts. A room with no funded pool
+    /// allocates nothing (all balances stay 0), and a player who joins after the
+    /// split gets 0: the pool is never re-minted for late arrivals.
+    pub fn allocate_mon_pool(&mut self, now: i64) {
+        if self.mon_allocated {
+            return;
+        }
+        self.mon_allocated = true;
+        let pool = (self.loot_box_pool_mon * MON_MICRO_PER_MON as f64)
+            .round()
+            .max(0.0) as i64;
+        self.mon_pool_micro = pool;
+
+        let eligible: Vec<String> = self
+            .players
+            .values()
+            .filter(|p| p.orphaned_at.is_none())
+            .map(|p| p.id.clone())
+            .collect();
+
+        if eligible.is_empty() || pool <= 0 {
+            self.mon_unallocated_micro = pool;
+            if pool > 0 {
+                self.record_mon_event("unallocated", "", "", pool, now);
+            }
+            return;
+        }
+
+        let per = pool / eligible.len() as i64;
+        self.mon_allocated_micro = per * eligible.len() as i64;
+        self.mon_unallocated_micro = pool - self.mon_allocated_micro;
+
+        for pid in &eligible {
+            if let Some(player) = self.players.get_mut(pid) {
+                player.carried_mon = per;
+            }
+            if per > 0 {
+                self.record_mon_event("allocate", pid, "", per, now);
+            }
+        }
+        if self.mon_unallocated_micro > 0 {
+            self.record_mon_event("unallocated", "", "", self.mon_unallocated_micro, now);
+        }
+
+        let pool_mon = pool as f64 / MON_MICRO_PER_MON as f64;
+        let per_mon = per as f64 / MON_MICRO_PER_MON as f64;
+        let count = eligible.len();
+        self.publish_event(
+            "mon_allocated",
+            &format!(
+                "{:.4} MON split across {} players ({:.4} each)",
+                pool_mon, count, per_mon
+            ),
+            "",
+            &json!({
+                "poolMicro": pool,
+                "perPlayerMicro": per,
+                "players": count,
+                "unallocatedMicro": self.mon_unallocated_micro,
+            }),
+        );
+    }
+
+    fn record_mon_event(
+        &mut self,
+        event: &str,
+        player_id: &str,
+        drop_id: &str,
+        amount_micro: i64,
+        now: i64,
+    ) {
+        self.mon_event_seq += 1;
+        self.mon_ledger.push(MonLedgerEntry {
+            id: format!("mon-evt-{}", self.mon_event_seq),
+            event: event.to_string(),
+            player_id: player_id.to_string(),
+            drop_id: drop_id.to_string(),
+            amount_micro,
+            at_ms: now,
+        });
+        if self.mon_ledger.len() > MON_MAX_LEDGER {
+            self.mon_ledger.remove(0);
+        }
+    }
+
+    /// Move a player's carried MON into a physical drop at their current spot.
+    ///
+    /// The carried balance is zeroed before the drop is inserted, so a repeated
+    /// elimination/leave event cannot duplicate the same MON. Returns the drop id.
+    fn drop_carried_mon(&mut self, player_id: &str, reason: &str, now: i64) -> Option<String> {
+        let (x, y, z, amount) = match self.players.get(player_id) {
+            Some(p) if p.carried_mon > 0 => (p.x, p.y, p.z, p.carried_mon),
+            _ => return None,
+        };
+        if self.mon_drops.len() >= MON_MAX_DROPS {
+            return None;
+        }
+        if let Some(player) = self.players.get_mut(player_id) {
+            player.carried_mon = 0;
+        }
+
+        self.mon_drop_seq += 1;
+        let drop_id = format!("mon-{}", self.mon_drop_seq);
+        self.mon_drops.insert(
+            drop_id.clone(),
+            MonDrop {
+                id: drop_id.clone(),
+                owner_id: player_id.to_string(),
+                x,
+                y,
+                z,
+                amount_micro: amount,
+                created_at_ms: now,
+            },
+        );
+        self.record_mon_event("drop", player_id, &drop_id, amount, now);
+
+        let name = self
+            .players
+            .get(player_id)
+            .map(|p| p.username.clone())
+            .unwrap_or_default();
+        let mon = amount as f64 / MON_MICRO_PER_MON as f64;
+        self.publish_event(
+            "mon_dropped",
+            &format!("{} dropped {:.4} MON ({})", name, mon, reason),
+            player_id,
+            &json!({
+                "dropId": drop_id,
+                "amountMicro": amount,
+                "reason": reason,
+            }),
+        );
+        Some(drop_id)
+    }
+
+    /// Validate and atomically claim a MON drop for a player.
+    ///
+    /// The room lock makes the existence check and the removal a single critical
+    /// section, so two clients racing for the same coin can never both succeed:
+    /// the second `remove` sees `None`.
+    pub fn mon_pickup_request(&mut self, player_id: &str, drop_id: &str, now: i64) {
+        if !self.match_running {
+            return;
+        }
+        let (px, py, pz) = match self.players.get(player_id) {
+            Some(p) if p.orphaned_at.is_none() => (p.x, p.y, p.z),
+            _ => return,
+        };
+        let (dx, dy, dz) = match self.mon_drops.get(drop_id) {
+            Some(drop) => (drop.x - px, drop.y - py, drop.z - pz),
+            None => return,
+        };
+        if dx * dx + dy * dy + dz * dz > MON_PICKUP_RANGE * MON_PICKUP_RANGE {
+            return;
+        }
+
+        // Claim: remove first, then credit. A concurrent request cannot find it.
+        let loot = match self.mon_drops.remove(drop_id) {
+            Some(loot) => loot,
+            None => return,
+        };
+        if let Some(player) = self.players.get_mut(player_id) {
+            player.carried_mon = player.carried_mon.saturating_add(loot.amount_micro);
+        }
+        self.mon_collected_micro = self.mon_collected_micro.saturating_add(loot.amount_micro);
+        self.record_mon_event("collect", player_id, drop_id, loot.amount_micro, now);
+
+        let name = self
+            .players
+            .get(player_id)
+            .map(|p| p.username.clone())
+            .unwrap_or_default();
+        let mon = loot.amount_micro as f64 / MON_MICRO_PER_MON as f64;
+        self.publish_event(
+            "mon_collected",
+            &format!("{} collected {:.4} MON", name, mon),
+            player_id,
+            &json!({
+                "dropId": drop_id,
+                "amountMicro": loot.amount_micro,
+            }),
+        );
+    }
+
+    /// MON not currently carried by anyone: uncollected drops plus the integer
+    /// remainder that could not be split. Used by the HUD's live pool readout.
+    pub fn mon_remaining_micro(&self) -> i64 {
+        let dropped: i64 = self.mon_drops.values().map(|d| d.amount_micro).sum();
+        dropped + self.mon_unallocated_micro
+    }
+
+    /// Clear the round's MON accounting. Called after the round result has been
+    /// captured, so the report keeps the balances and ledger of the round that
+    /// just ended while the next batch starts from a clean slate.
+    fn reset_mon_economy(&mut self) {
+        self.mon_pool_micro = 0;
+        self.mon_unallocated_micro = 0;
+        self.mon_allocated_micro = 0;
+        self.mon_collected_micro = 0;
+        self.mon_allocated = false;
+        self.mon_drops.clear();
+        self.mon_drop_seq = 0;
+        self.mon_event_seq = 0;
+        self.mon_ledger.clear();
+    }
+
+    fn mon_economy_report(&self) -> MonEconomyReport {
+        let mut players: Vec<MonPlayerBalance> = self
+            .players
+            .values()
+            .map(|player| MonPlayerBalance {
+                player_id: player.id.clone(),
+                player_name: player.username.clone(),
+                carried_micro: player.carried_mon,
+            })
+            .collect();
+        players.sort_by(|a, b| a.player_id.cmp(&b.player_id));
+
+        let mut uncollected: Vec<MonDropRef> = self
+            .mon_drops
+            .values()
+            .map(|drop| MonDropRef {
+                drop_id: drop.id.clone(),
+                owner_id: drop.owner_id.clone(),
+                amount_micro: drop.amount_micro,
+                x: drop.x,
+                y: drop.y,
+                z: drop.z,
+            })
+            .collect();
+        uncollected.sort_by(|a, b| a.drop_id.cmp(&b.drop_id));
+
+        let carried_micro: i64 = self.players.values().map(|p| p.carried_mon).sum();
+        let dropped_micro: i64 = self.mon_drops.values().map(|d| d.amount_micro).sum();
+        let events: Vec<MonLedgerEvent> = self
+            .mon_ledger
+            .iter()
+            .map(|entry| MonLedgerEvent {
+                id: entry.id.clone(),
+                event: entry.event.clone(),
+                player_id: entry.player_id.clone(),
+                drop_id: entry.drop_id.clone(),
+                amount_micro: entry.amount_micro,
+                at_ms: entry.at_ms,
+            })
+            .collect();
+
+        MonEconomyReport {
+            pool_micro: self.mon_pool_micro,
+            allocated_micro: self.mon_allocated_micro,
+            carried_micro,
+            dropped_micro,
+            collected_micro: self.mon_collected_micro,
+            unallocated_micro: self.mon_unallocated_micro,
+            players,
+            uncollected_drops: uncollected,
+            events,
         }
     }
 
@@ -920,8 +1209,9 @@ impl Room {
                         self.match_running = true;
                         self.match_started_this_round = true;
                         self.randomize_all_item_spawns();
-                        // A fresh round starts with an untouched box: no steals yet.
-                        self.lootbox_steals = 0;
+                        // Split the funded MON pool across the players who are
+                        // actually in the room at the bell. Late joiners get 0.
+                        self.allocate_mon_pool(now);
                         // The chicken is re-spawned at match start, so nobody holds it.
                         // Clear the holder flags: a player who grabbed the chicken
                         // during the countdown would otherwise keep accruing
@@ -975,13 +1265,6 @@ impl Room {
         } else {
             (self.chicken.x, self.chicken.z)
         };
-        let lootbox_held = self.lootbox.is_held;
-        let lootbox_holder = self.lootbox.holder_id.clone();
-        // Read the pool once per tick: the stream is the match's real pool spread
-        // over the round, and a room with no match (pool 0) streams nothing.
-        let mon_pool = self.loot_box_pool_mon;
-        let mon_rate = mon_stream_per_sec(mon_pool);
-
         let ids: Vec<String> = self.players.keys().cloned().collect();
         for pid in ids {
             if let Some(player) = self.players.get_mut(&pid) {
@@ -998,7 +1281,7 @@ impl Room {
                         player.reward.chicken_hold_time += 1;
                     }
                 }
-                // NEW: Only the current chicken holder accumulates possession time.
+                // Only the current chicken holder accumulates possession time.
                 // The time itself was credited above, in real seconds.
                 if player.is_current_holder {
                     // Instant victory check: first to 60 seconds wins.
@@ -1007,31 +1290,17 @@ impl Room {
                         return;
                     }
                 }
-                if lootbox_held && lootbox_holder.as_deref() == Some(pid.as_str()) {
-                    // The holder earns real MON out of the box: the control plane
-                    // commits these amounts on-chain at settlement. Streaming is
-                    // capped at the box value and the steals burned so far, so the
-                    // HUD never promises money the contract no longer holds.
-                    if mon_rate > 0.0 {
-                        let live_value = (mon_pool
-                            - self.lootbox_steals as f64 * LOOTBOX_STEAL_COST_MON)
-                            .max(0.0);
-                        player.reward.accumulated_mon =
-                            (player.reward.accumulated_mon + mon_rate).min(live_value);
-                    }
-                }
+                // The HUD's MON readout is the carried match balance, not a
+                // stream. Keep the legacy reward field in step so the existing
+                // settlement report settles exactly what the player carried.
+                player.reward.accumulated_mon =
+                    player.carried_mon as f64 / MON_MICRO_PER_MON as f64;
             }
         }
 
-        // What the HUD shows is the box's live value, not the starting pool: the
-        // stream pays holders out of it and every steal burns gas out of it.
-        let streamed: f64 = self
-            .players
-            .values()
-            .map(|player| player.reward.accumulated_mon)
-            .sum();
-        let burned = self.lootbox_steals as f64 * LOOTBOX_STEAL_COST_MON;
-        let pool = round6((mon_pool - streamed - burned).max(0.0));
+        // MON still in the arena: uncollected drops plus the integer remainder
+        // that was never allocated. This is what the HUD labels as the pool.
+        let pool = self.mon_remaining_micro() as f64 / MON_MICRO_PER_MON as f64;
         let ids: Vec<String> = self.players.keys().cloned().collect();
         for pid in ids {
             let reward = &self.players[&pid].reward;
@@ -1039,7 +1308,7 @@ impl Room {
                 msg_type: "reward_update",
                 xp: reward.accumulated_xp.floor() as i64,
                 mon: round6(reward.accumulated_mon),
-                pool,
+                pool: round6(pool),
                 hold_time: reward.chicken_hold_time,
                 // New fields for possession progress HUD.
                 possession_time: self.players[&pid].accumulated_possession.floor() as i64,
@@ -1047,53 +1316,6 @@ impl Room {
             };
             self.pending_reward_msgs.push((pid, encode(&msg)));
         }
-    }
-
-    fn resolve_round_winner(&self) -> (Option<String>, String, Option<String>, String) {
-        let mut winner_id = None;
-        let mut winner_name = "No one".to_string();
-        let mut second_id = None;
-        let mut second_name = String::new();
-
-        if self.chicken.is_held {
-            if let Some(holder) = self
-                .chicken
-                .holder_id
-                .as_ref()
-                .and_then(|h| self.players.get(h))
-            {
-                winner_id = Some(holder.id.clone());
-                winner_name = holder.username.clone();
-            }
-        }
-        if self.lootbox.is_held {
-            if let Some(holder) = self
-                .lootbox
-                .holder_id
-                .as_ref()
-                .and_then(|h| self.players.get(h))
-            {
-                second_id = Some(holder.id.clone());
-                second_name = holder.username.clone();
-            }
-        }
-
-        (winner_id, winner_name, second_id, second_name)
-    }
-
-    /// The lootbox holder at this instant, if it is being carried.
-    fn lootbox_holder(&self) -> Option<PlayerRef> {
-        if !self.lootbox.is_held {
-            return None;
-        }
-        self.lootbox
-            .holder_id
-            .as_ref()
-            .and_then(|id| self.players.get(id))
-            .map(|player| PlayerRef {
-                player_id: player.id.clone(),
-                player_name: player.username.clone(),
-            })
     }
 
     /// Every live player's totals for the round, ordered possession-first with a
@@ -1108,7 +1330,7 @@ impl Room {
                 player_name: player.username.clone(),
                 possession_seconds: player.accumulated_possession.floor(),
                 xp: player.reward.accumulated_xp.floor(),
-                mon: round6(player.reward.accumulated_mon),
+                mon: round6(player.carried_mon as f64 / MON_MICRO_PER_MON as f64),
             })
             .collect();
         players.sort_by(|left, right| {
@@ -1194,8 +1416,7 @@ impl Room {
                 shares,
             },
             players: self.settlement_players(),
-            lootbox_holder: self.lootbox_holder(),
-            lootbox_steals: self.lootbox_steals,
+            mon_economy: self.mon_economy_report(),
         }
     }
 
@@ -1426,9 +1647,8 @@ impl Room {
         self.reward_accumulator = 0.0;
 
         self.reset_chicken_state();
-        self.reset_lootbox_state();
         self.randomize_all_item_spawns();
-        self.lootbox_steals = 0;
+        self.reset_mon_economy();
 
         self.match_running = false;
         self.match_time_left = MATCH_DURATION_SECONDS;
@@ -1504,7 +1724,9 @@ impl Room {
             .map(|p| (p.id.clone(), encode_player(p)))
             .collect();
         let current_chicken = encode_item(&self.chicken);
-        let current_lootbox = encode_item(&self.lootbox);
+        let mut current_mon_drops: Vec<MonDropNet> =
+            self.mon_drops.values().map(encode_mon_drop).collect();
+        current_mon_drops.sort_by(|a, b| a.i.cmp(&b.i));
         let current_items: Vec<ItemNet> = POWER_UP_IDS
             .iter()
             .map(|id| encode_item(&self.power_ups[*id]))
@@ -1528,7 +1750,7 @@ impl Room {
                 &recipient_id,
                 &current_players,
                 &current_chicken,
-                &current_lootbox,
+                &current_mon_drops,
                 &current_match,
                 &current_items,
                 now,
@@ -1576,6 +1798,7 @@ fn encode_player(player: &Player) -> PlayerNet {
         act: player.action,
         aseq: player.action_seq,
         sl: (player.slowed_until_ms - now_ms()).max(0),
+        cm: player.carried_mon,
         u: None,
     }
 }
@@ -1589,6 +1812,16 @@ fn encode_item(item: &Item) -> ItemNet {
         r: quantize_rotation(item.rotation_y),
         h: if item.is_held { 1 } else { 0 },
         o: item.holder_id.clone().unwrap_or_default(),
+    }
+}
+
+fn encode_mon_drop(drop: &MonDrop) -> MonDropNet {
+    MonDropNet {
+        i: drop.id.clone(),
+        x: quantize_position(drop.x),
+        y: quantize_position(drop.y),
+        z: quantize_position(drop.z),
+        m: drop.amount_micro,
     }
 }
 
@@ -1662,7 +1895,7 @@ fn build_recipient_payload(
     recipient_id: &str,
     current_players: &HashMap<String, PlayerNet>,
     current_chicken: &ItemNet,
-    current_lootbox: &ItemNet,
+    current_mon_drops: &[MonDropNet],
     current_match: &MatchNet,
     current_items: &[ItemNet],
     now: i64,
@@ -1694,7 +1927,7 @@ fn build_recipient_payload(
         state.last_sent_players = visible.clone();
         state.last_sent_player_at = visible.keys().map(|id| (id.clone(), now)).collect();
         state.last_sent_chicken = Some(current_chicken.clone());
-        state.last_sent_lootbox = Some(current_lootbox.clone());
+        state.last_sent_mon_drops = Some(current_mon_drops.to_vec());
         state.last_sent_items = Some(current_items.to_vec());
         state.last_sent_match = Some(current_match.clone());
         state.last_full_snapshot_at = now;
@@ -1705,8 +1938,8 @@ fn build_recipient_payload(
             q: 1,
             players: full,
             chicken: current_chicken.clone(),
-            lootbox: current_lootbox.clone(),
             items: current_items.to_vec(),
+            mon_drops: current_mon_drops.to_vec(),
             match_state: current_match.clone(),
         };
         return Some(encode(&msg));
@@ -1756,7 +1989,7 @@ fn build_recipient_payload(
     }
 
     let chicken_changed = state.last_sent_chicken.as_ref() != Some(current_chicken);
-    let lootbox_changed = state.last_sent_lootbox.as_ref() != Some(current_lootbox);
+    let mon_drops_changed = state.last_sent_mon_drops.as_deref() != Some(current_mon_drops);
     let items_changed = state.last_sent_items.as_deref() != Some(current_items);
     let match_changed = state.last_sent_match.as_ref() != Some(current_match);
 
@@ -1770,9 +2003,9 @@ fn build_recipient_payload(
         delta.chicken = Some(current_chicken.clone());
         state.last_sent_chicken = Some(current_chicken.clone());
     }
-    if lootbox_changed || should_heartbeat {
-        delta.lootbox = Some(current_lootbox.clone());
-        state.last_sent_lootbox = Some(current_lootbox.clone());
+    if mon_drops_changed || should_heartbeat {
+        delta.mon_drops = Some(current_mon_drops.to_vec());
+        state.last_sent_mon_drops = Some(current_mon_drops.to_vec());
     }
     if items_changed || should_heartbeat {
         delta.items = Some(current_items.to_vec());
@@ -1787,7 +2020,7 @@ fn build_recipient_payload(
     if delta.players.is_none()
         && delta.removed.is_none()
         && delta.chicken.is_none()
-        && delta.lootbox.is_none()
+        && delta.mon_drops.is_none()
         && delta.items.is_none()
         && delta.match_state.is_none()
     {
@@ -1850,7 +2083,8 @@ mod tests {
         assert_eq!(v["players"].as_array().unwrap().len(), 2);
         assert_eq!(v["match"]["pl"], 2);
         assert_eq!(v["chicken"]["i"], "Chicken");
-        assert_eq!(v["lootbox"]["i"], "LootBox");
+        assert_eq!(v["mon_drops"].as_array().unwrap().len(), 0);
+        assert_eq!(v["players"].as_array().unwrap()[0]["cm"], 0);
         // One entry per server-tracked power-up and weapon, so retiring an id does
         // not leave this assertion behind (the HOOK removal did exactly that).
         assert_eq!(
@@ -2003,13 +2237,10 @@ mod tests {
 
     // -- item spawns ------------------------------------------------------
 
-    /// Every item the round starts with: the chicken, the lootbox, the power-ups
-    /// and the weapons, as (id, x, z).
+    /// Every item the round starts with: the chicken, the power-ups and the
+    /// weapons, as (id, x, z).
     fn item_spots(room: &Room) -> Vec<(String, f64, f64)> {
-        let mut spots = vec![
-            ("Chicken".to_string(), room.chicken.x, room.chicken.z),
-            ("LootBox".to_string(), room.lootbox.x, room.lootbox.z),
-        ];
+        let mut spots = vec![("Chicken".to_string(), room.chicken.x, room.chicken.z)];
         for (id, item) in room.power_ups.iter() {
             spots.push((id.clone(), item.x, item.z));
         }
@@ -2082,86 +2313,274 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_lootbox_stream_comes_from_the_match_pool_and_never_exceeds_it() {
-        let mut room = live_room();
-        room.loot_box_pool_mon = 1.8;
-        let mut now = 1_000_000_000_000i64;
-        room.pickup_request("p1", "LootBox", now);
-        advance(&mut room, 10.0, &mut now);
+    // -- MON economy ------------------------------------------------------
 
-        // 60% of a 1.8 MON box streams over the 300 s round: 0.0036 MON/s.
-        let earned = room.players.get("p1").unwrap().reward.accumulated_mon;
-        assert!(
-            (earned - 0.036).abs() < 0.01,
-            "10 s of holding streamed {earned} MON, expected ~0.036"
+    /// Give `room` a funded pool and split it across the current roster.
+    fn allocate(room: &mut Room, pool_mon: f64, now: i64) {
+        room.loot_box_pool_mon = pool_mon;
+        room.allocate_mon_pool(now);
+    }
+
+    #[test]
+    fn the_match_pool_is_split_equally_and_conserved() {
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.8, now);
+
+        // 1.8 MON across two players is 0.9 MON each, exact in micro-MON.
+        assert_eq!(room.players["p1"].carried_mon, 900_000);
+        assert_eq!(room.players["p2"].carried_mon, 900_000);
+        assert_eq!(room.mon_allocated_micro, 1_800_000);
+        assert_eq!(room.mon_unallocated_micro, 0);
+
+        let report = room.mon_economy_report();
+        assert_eq!(report.pool_micro, 1_800_000);
+        assert_eq!(
+            report.carried_micro + report.dropped_micro + report.unallocated_micro,
+            report.pool_micro,
+            "the pool must be fully accounted for"
         );
 
-        // Even if the box is worth less than what was already streamed, the HUD
-        // must never claim more than the contract will pay.
-        room.loot_box_pool_mon = 0.02;
-        advance(&mut room, 30.0, &mut now);
-        let capped = room.players.get("p1").unwrap().reward.accumulated_mon;
+        // Allocating twice must not mint a second pool.
+        room.allocate_mon_pool(now);
+        assert_eq!(room.mon_allocated_micro, 1_800_000);
+        assert_eq!(room.players["p1"].carried_mon, 900_000);
+    }
+
+    #[test]
+    fn allocation_keeps_the_integer_remainder_unallocated() {
+        let mut room = live_room();
+        room.add_player("p3", "carol", "s-default", 0, 3);
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.0, now);
+
+        // 1 MON / 3 = 0.333333 MON each, with 1 micro-MON left over.
+        assert_eq!(room.players["p1"].carried_mon, 333_333);
+        assert_eq!(room.players["p2"].carried_mon, 333_333);
+        assert_eq!(room.players["p3"].carried_mon, 333_333);
+        assert_eq!(room.mon_unallocated_micro, 1);
+        assert_eq!(room.mon_pool_micro, 1_000_000);
+    }
+
+    #[test]
+    fn a_late_joiner_gets_no_mon_from_the_already_split_pool() {
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.8, now);
+        room.add_player("p3", "carol", "s-default", 0, 3);
+
+        assert_eq!(room.players["p3"].carried_mon, 0);
+        assert_eq!(room.mon_allocated_micro, 1_800_000);
+        assert_eq!(room.mon_unallocated_micro, 0);
+    }
+
+    #[test]
+    fn a_room_without_a_funded_pool_allocates_nothing() {
+        // The shared practice lobby has no match record and no escrow, so it has
+        // no pool to allocate. It must not invent one.
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 0.0, now);
+
+        assert_eq!(room.mon_pool_micro, 0);
+        assert_eq!(room.mon_allocated_micro, 0);
+        assert_eq!(room.mon_unallocated_micro, 0);
+        assert_eq!(room.players["p1"].carried_mon, 0);
+        assert_eq!(room.players["p2"].carried_mon, 0);
+    }
+
+    #[test]
+    fn elimination_drops_the_carried_mon_at_the_death_spot_and_zeroes_it() {
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.8, now);
+        {
+            let player = room.players.get_mut("p1").unwrap();
+            player.x = 4.0;
+            player.y = 1.0;
+            player.z = -2.0;
+        }
+
+        room.handle_player_eliminated("p1");
+
+        assert_eq!(room.players["p1"].carried_mon, 0, "death must empty the wallet");
+        let drop = room
+            .mon_drops
+            .values()
+            .next()
+            .expect("the carried MON must become a drop");
+        assert_eq!(drop.owner_id, "p1");
+        assert_eq!(drop.amount_micro, 900_000);
+        assert_eq!(drop.x, 4.0);
+        assert_eq!(drop.y, 1.0);
+        assert_eq!(drop.z, -2.0);
+
+        // The dropped amount is no longer carried, so it is reported as remaining.
+        assert_eq!(room.mon_remaining_micro(), 900_000);
+    }
+
+    #[test]
+    fn a_zero_balance_death_creates_no_valuable_drop() {
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 0.0, now);
+
+        room.handle_player_eliminated("p1");
+
         assert!(
-            capped <= 0.02 + 1e-9,
-            "the stream exceeded the box value: {capped}"
+            room.mon_drops.is_empty(),
+            "a player with no MON must not create a coin"
         );
     }
 
     #[test]
-    fn a_steal_burns_gas_from_the_box_and_is_reported_for_settlement() {
-        // Whitepaper 5.4: every ownership change burns GAS_PER_STEAL out of the
-        // box, and the stream follows the new holder.
+    fn a_drop_can_only_be_collected_once_and_only_in_range() {
         let mut room = live_room();
-        room.loot_box_pool_mon = 1.8;
-        let mut now = 1_000_000_000_000i64;
-        room.pickup_request("p1", "LootBox", now);
-        advance(&mut room, 5.0, &mut now);
-        room.pickup_request("p2", "LootBox", now);
-        advance(&mut room, 5.0, &mut now);
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.8, now);
+        room.handle_player_eliminated("p1");
+        let drop_id = room.mon_drops.keys().next().unwrap().clone();
 
-        assert_eq!(room.lootbox_steals, 1, "p2 taking the box was a steal");
-        // What p1 already earned stays earned; p2 starts streaming from the steal.
-        let p1 = room.players.get("p1").unwrap().reward.accumulated_mon;
-        let p2 = room.players.get("p2").unwrap().reward.accumulated_mon;
-        assert!(p1 > 0.0, "the first holder streamed nothing");
-        assert!(p2 > 0.0, "the stream did not follow the new holder");
+        // Out of range: nothing happens.
+        room.players.get_mut("p2").unwrap().x = MON_PICKUP_RANGE * 10.0;
+        room.mon_pickup_request("p2", &drop_id, now);
+        assert_eq!(room.players["p2"].carried_mon, 900_000);
+        assert!(room.mon_drops.contains_key(&drop_id));
+
+        // In range: the drop is claimed atomically and credited once.
+        room.players.get_mut("p2").unwrap().x = 0.0;
+        room.mon_pickup_request("p2", &drop_id, now);
+        assert_eq!(room.players["p2"].carried_mon, 1_800_000);
+        assert!(!room.mon_drops.contains_key(&drop_id));
+        assert_eq!(room.mon_collected_micro, 900_000);
+
+        // A repeated request cannot pay the same drop twice.
+        room.mon_pickup_request("p2", &drop_id, now);
+        assert_eq!(room.players["p2"].carried_mon, 1_800_000);
+        assert_eq!(room.mon_collected_micro, 900_000);
+    }
+
+    #[test]
+    fn multiple_drops_are_collected_independently() {
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.8, now);
+        room.players.get_mut("p1").unwrap().x = 3.0;
+        room.players.get_mut("p2").unwrap().x = -3.0;
+        room.handle_player_eliminated("p1");
+        room.handle_player_eliminated("p2");
+        assert_eq!(room.mon_drops.len(), 2);
+
+        let ids: Vec<String> = room.mon_drops.keys().cloned().collect();
+        for drop_id in &ids {
+            let x = room.mon_drops[drop_id].x;
+            room.players.get_mut("p1").unwrap().x = x;
+            room.mon_pickup_request("p1", drop_id, now);
+        }
+
+        assert_eq!(room.players["p1"].carried_mon, 1_800_000);
+        assert!(room.mon_drops.is_empty());
+        assert_eq!(room.mon_collected_micro, 1_800_000);
+    }
+
+    #[test]
+    fn a_voluntary_leave_drops_the_remaining_mon() {
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.8, now);
+        room.players.get_mut("p1").unwrap().x = 5.0;
+
+        room.remove_player("p1", now);
+
+        assert!(!room.players.contains_key("p1"));
+        let drop = room
+            .mon_drops
+            .values()
+            .next()
+            .expect("leaving must drop the carried MON");
+        assert_eq!(drop.owner_id, "p1");
+        assert_eq!(drop.amount_micro, 900_000);
+        assert_eq!(drop.x, 5.0);
+    }
+
+    #[test]
+    fn a_temporary_disconnect_keeps_the_balance_for_reconnect() {
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.8, now);
+
+        assert!(room.orphan_player("p1", 1, now));
+        assert!(room.mon_drops.is_empty(), "a disconnect is not a leave");
+        assert_eq!(room.players["p1"].carried_mon, 900_000);
+
+        // Reconnecting resumes the same wallet; it never pays out twice.
+        assert!(room.resume_player("p1", "alice", "s-default", 9, now));
+        assert_eq!(room.players["p1"].carried_mon, 900_000);
+        assert!(room.mon_drops.is_empty());
+    }
+
+    #[test]
+    fn an_expired_reconnect_grace_drops_the_balance_exactly_once() {
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.8, now);
+        assert!(room.orphan_player("p1", 1, now));
+
+        // The tick after the grace window removes the orphan and drops its MON.
+        let after = now + RECONNECT_GRACE_MS + 1;
+        room.tick(after);
+        assert!(!room.players.contains_key("p1"));
+        assert_eq!(room.mon_drops.len(), 1);
+        assert_eq!(room.mon_drops.values().next().unwrap().amount_micro, 900_000);
+    }
+
+    #[test]
+    fn the_settlement_report_conserves_the_mon_pool() {
+        let mut room = live_room();
+        let now = 1_000_000_000_000i64;
+        allocate(&mut room, 1.8, now);
+        // Alice dies, Bob collects her coin, then the buzzer ends the round.
+        room.handle_player_eliminated("p1");
+        let drop_id = room.mon_drops.keys().next().unwrap().clone();
+        room.mon_pickup_request("p2", &drop_id, now);
 
         room.match_time_left = 0.0;
         let out = room.tick(now);
         let result = out.settlement.expect("the buzzer must produce a settlement");
-        assert_eq!(result.lootbox_steals, 1);
+
+        let economy = result.mon_economy;
+        assert_eq!(economy.pool_micro, 1_800_000);
+        assert_eq!(economy.carried_micro, 1_800_000);
+        assert_eq!(economy.dropped_micro, 0);
+        assert_eq!(economy.unallocated_micro, 0);
+        assert_eq!(economy.collected_micro, 900_000);
         assert_eq!(
-            result
-                .lootbox_holder
-                .expect("holder must be reported")
-                .player_id,
-            "p2"
+            economy.carried_micro + economy.dropped_micro + economy.unallocated_micro,
+            economy.pool_micro
         );
-    }
 
-    #[test]
-    fn picking_a_dropped_box_up_again_is_not_a_steal() {
-        let mut room = live_room();
-        let mut now = 1_000_000_000_000i64;
-        room.pickup_request("p1", "LootBox", now);
-        room.drop_request("p1", "LootBox", now);
-        room.pickup_request("p2", "LootBox", now);
-        assert_eq!(room.lootbox_steals, 0);
-    }
+        let bob = economy
+            .players
+            .iter()
+            .find(|p| p.player_id == "p2")
+            .expect("Bob must appear in the report");
+        assert_eq!(bob.carried_micro, 1_800_000);
+        let alice = economy
+            .players
+            .iter()
+            .find(|p| p.player_id == "p1")
+            .expect("Alice must appear in the report");
+        assert_eq!(alice.carried_micro, 0);
 
-    #[test]
-    fn a_room_without_a_match_streams_no_mon() {
-        // The shared practice lobby has no match record and no escrow, so it has
-        // no pool to stream. It must not invent one.
-        let mut room = live_room();
-        let mut now = 1_000_000_000_000i64;
-        room.pickup_request("p1", "LootBox", now);
-        advance(&mut room, 10.0, &mut now);
-
-        assert_eq!(room.players.get("p1").unwrap().reward.accumulated_mon, 0.0);
-        assert_eq!(mon_stream_per_sec(0.0), 0.0);
-        assert!((mon_stream_per_sec(1.8) - 0.0036).abs() < 1e-12);
+        // Every balance change has a unique event id.
+        let mut ids: Vec<&str> = economy.events.iter().map(|e| e.id.as_str()).collect();
+        let total = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), total, "MON ledger event ids must be unique");
+        assert!(economy.events.iter().any(|e| e.event == "allocate"));
+        assert!(economy.events.iter().any(|e| e.event == "drop"));
+        assert!(economy.events.iter().any(|e| e.event == "collect"));
     }
 
     #[test]
@@ -2419,23 +2838,4 @@ mod tests {
         );
     }
 
-    /// The lootbox holder at the buzzer is part of the result (it is who the
-    /// lootbox pool pays out to).
-    #[test]
-    fn the_settlement_names_the_lootbox_holder() {
-        let mut room = live_room();
-        let mut now = 1_000_000_000_000i64;
-        room.pickup_request("p2", "LootBox", now);
-        advance(&mut room, 5.0, &mut now);
-
-        room.match_time_left = 0.0;
-        let out = room.tick(now);
-
-        let result = out.settlement.expect("the buzzer must produce a settlement");
-        let holder = result
-            .lootbox_holder
-            .expect("the lootbox holder must be reported");
-        assert_eq!(holder.player_id, "p2");
-        assert_eq!(holder.player_name, "bob");
-    }
 }

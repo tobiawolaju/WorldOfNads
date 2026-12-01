@@ -51,7 +51,6 @@ const SOUND_PATHS := {
 	"leap": "res://assets/audio/sfx/pickup/leap.ogg",
 	"twin_spawn": "res://assets/audio/sfx/pickup/twin_spawn.ogg",
 	"chicken_pickup": "res://assets/audio/sfx/pickup/chicken_pickup.ogg",
-	"lootbox_pickup": "res://assets/audio/sfx/pickup/lootbox_pickup.ogg",
 
 	# World
 	"storm_enter": "res://assets/audio/sfx/world/storm_enter.ogg",

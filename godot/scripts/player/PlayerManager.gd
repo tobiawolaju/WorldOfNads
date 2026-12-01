@@ -105,15 +105,15 @@ var events_bridge: Node = null
 var _last_chicken_is_held: bool = false
 var _last_chicken_holder_id: String = ""
 
-# --- LOOTBOX AUTHORITY STATE ---
-var lootbox_node: RigidBody3D = null
-var lootbox_is_held: bool = false
-var lootbox_holder_id: String = ""
-var _last_lootbox_is_held: bool = false
-var _last_lootbox_holder_id: String = ""
+# --- MON DROP STATE ---
+# Server-owned physical MON coins. The server sends the full current set in
+# `mon_drops` whenever it changes; the client mirrors it and despawns coins that
+# are no longer in the snapshot (collected by anyone).
+var mon_drop_nodes: Dictionary = {}
+const MON_COIN_SCENE: PackedScene = preload("res://scenes/pickup3.tscn")
 
 # --- SERVER-AUTHORITATIVE ITEM STATE (power-ups p1, p2, p3, p5; weapons w1..w5) ---
-# The power-ups share the chicken/lootbox protocol: the server owns each item's
+# The power-ups share the chicken protocol: the server owns each item's
 # spawn spot and who holds it. These mirror the last snapshot so the per-frame
 # pass can hide carried power-ups and seat released ones. p4 is retired: it was
 # the HOOK power-up.
@@ -230,10 +230,18 @@ static var session_earned_xp: float = 0.0
 
 # --- MATCH REWARDS ---
 # Rewards are computed on the SERVER now (proximity to the chicken -> XP,
-# holding the lootbox -> MON) and pushed down via "reward_update". The client
-# only displays what the server sends, so there is no local accrual to
+# carrying MON -> the local balance) and pushed down via "reward_update". The
+# client only displays what the server sends, so there is no local accrual to
 # double-count.
 var session_earned_mon: float = 0.0
+## Last `cm` (micro-MON) seen for the local player. The snapshot carries it at
+## 20 Hz; only a change is worth repainting the HUD.
+var _last_local_carried_micro: int = -1
+# Nearest uncollected MON coin to the local player (micro-MON). Only refreshed
+# periodically and on drop sync, so it does not walk the drop list every frame.
+var _nearby_mon_micro: int = 0
+var _nearby_mon_timer: float = 0.0
+const NEARBY_MON_REFRESH_INTERVAL: float = 0.5
 ## What the room's prize pool held the last time the server reported it. Zero is
 ## the honest answer for a room with no escrow behind it (the shared practice
 ## lobby), which is what lets the result screen say so instead of implying that
@@ -479,6 +487,11 @@ func _process(_delta: float):
 		_item_hold_sweep_timer = 0.0
 		_update_item_hold_visuals()
 
+	_nearby_mon_timer += real_delta
+	if _nearby_mon_timer >= NEARBY_MON_REFRESH_INTERVAL:
+		_nearby_mon_timer = 0.0
+		_refresh_nearby_mon_display()
+
 	if not connection_attempted and not _reconnecting:
 		_apply_remote_interpolation()
 		return
@@ -696,6 +709,10 @@ func _clear_players_for_reconnect():
 	player_display_names.clear()
 	player_skin_names.clear()
 	remote_snapshots.clear()
+	for drop_id in mon_drop_nodes.keys().duplicate():
+		_despawn_mon_drop(drop_id)
+	mon_drop_nodes.clear()
+	_nearby_mon_micro = 0
 	# Re-register the preserved node under its old key so local lookups
 	# (get_local_player_node / minimap / HUD) keep working during the outage.
 	if _preserved_local_node != null and is_instance_valid(_preserved_local_node):
@@ -889,8 +906,8 @@ func _receive_messages():
 					_update_world_state(data["players"], true, false)
 				if data.has("chicken"):
 					_update_chicken_state(data["chicken"], false)
-				if data.has("lootbox"):
-					_update_lootbox_state(data["lootbox"], false)
+				if data.has("mon_drops"):
+					_update_mon_drops(data["mon_drops"], true)
 				if data.has("items"):
 					_update_item_states(data["items"], true)
 				if data.has("match") and typeof(data["match"]) == TYPE_DICTIONARY:
@@ -901,8 +918,8 @@ func _receive_messages():
 					_update_world_state(data["players"], true, quantized_full)
 				if data.has("chicken"):
 					_update_chicken_state(data["chicken"], quantized_full, true)
-				if data.has("lootbox"):
-					_update_lootbox_state(data["lootbox"], quantized_full, true)
+				if data.has("mon_drops"):
+					_update_mon_drops(data["mon_drops"], true)
 				if data.has("items"):
 					_update_item_states(data["items"], true)
 				if data.has("match") and typeof(data["match"]) == TYPE_DICTIONARY:
@@ -915,8 +932,8 @@ func _receive_messages():
 					_remove_disconnected_players(data["removed"])
 				if data.has("chicken"):
 					_update_chicken_state(data["chicken"], quantized_delta)
-				if data.has("lootbox"):
-					_update_lootbox_state(data["lootbox"], quantized_delta)
+				if data.has("mon_drops"):
+					_update_mon_drops(data["mon_drops"], true)
 				if data.has("items"):
 					_update_item_states(data["items"], true)
 				if data.has("match") and typeof(data["match"]) == TYPE_DICTIONARY:
@@ -932,17 +949,22 @@ func _receive_messages():
 				session_pool_mon = pool_total
 				local_possession_time = float(possession_time)
 				victory_target_seconds = victory_target
-				var events_node = events_bridge
-				if events_node == null or not is_instance_valid(events_node):
-					events_node = get_tree().get_first_node_in_group("events_bridge")
-				if events_node != null:
-					if events_node.has_method("update_xp_display"):
-						events_node.call("update_xp_display", earned_xp)
-					if events_node.has_method("update_mon_display"):
-						events_node.call("update_mon_display", earned_mon, pool_total)
+				_push_mon_display(earned_xp)
 				# reward_update is the once-a-second heartbeat: it carries the local
 				# possession time and the victory target the countdown needs.
 				_push_chicken_countdown()
+
+
+func _push_mon_display(earned_xp: int = -1) -> void:
+	var events_node = events_bridge
+	if events_node == null or not is_instance_valid(events_node):
+		events_node = get_tree().get_first_node_in_group("events_bridge")
+	if events_node == null:
+		return
+	if earned_xp >= 0 and events_node.has_method("update_xp_display"):
+		events_node.call("update_xp_display", earned_xp)
+	if events_node.has_method("update_mon_display"):
+		events_node.call("update_mon_display", session_earned_mon, session_pool_mon, _nearby_mon_micro)
 
 
 # --- CLIENT-SIDE REWARDS ---
@@ -1007,6 +1029,14 @@ func _update_world_state(players_state, is_full := true, quantized := false):
 					_skin_applier.apply_skin(local_node, resolved_skin)
 				if local_node.has_method("set_server_slow_remaining_ms"):
 					local_node.call("set_server_slow_remaining_ms", float(p_state.get("sl", 0)))
+			# Carried MON is authoritative on the server; mirror it so the HUD
+			# updates immediately on a pickup/drop instead of waiting for the
+			# once-a-second reward heartbeat.
+			var carried_micro := int(p_state.get("cm", -1))
+			if carried_micro >= 0 and carried_micro != _last_local_carried_micro:
+				_last_local_carried_micro = carried_micro
+				session_earned_mon = float(carried_micro) / 1_000_000.0
+				_push_mon_display()
 			continue
 
 		var server_pos = Vector3(
@@ -1183,38 +1213,103 @@ func build_local_chicken_payload(player_pos: Vector3, view_forward: Vector3, vis
 	}
 
 
-# --- LOOTBOX SYNC ---
-func _cache_lootbox_node() -> void:
-	if lootbox_node != null and is_instance_valid(lootbox_node):
+# --- MON DROP SYNC ---
+# The server sends the complete current set of coins whenever it changes. The
+# client mirrors it: missing ids are spawned, existing ids are moved/relabelled,
+# and ids that disappeared were collected (by us or anyone else) and are freed.
+func _update_mon_drops(drops_state, _quantized := true) -> void:
+	if typeof(drops_state) != TYPE_ARRAY:
 		return
-	var pickup_nodes = get_tree().get_nodes_in_group("pickup_items")
-	for node in pickup_nodes:
-		if node is RigidBody3D and node.name == "LootBox":
-			lootbox_node = node
-			return
-	lootbox_node = get_tree().root.find_child("LootBox", true, false) as RigidBody3D
+	var seen: Dictionary = {}
+	for entry in drops_state:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var drop_id := str(entry.get("i", ""))
+		if drop_id == "":
+			continue
+		var amount_micro := int(entry.get("m", 0))
+		if amount_micro <= 0:
+			continue
+		seen[drop_id] = true
+		var pos := Vector3(
+			_decode_pos(entry, "x", true),
+			_decode_pos(entry, "y", true),
+			_decode_pos(entry, "z", true)
+		)
+		var coin: Node3D = mon_drop_nodes.get(drop_id) as Node3D
+		if coin == null or not is_instance_valid(coin):
+			coin = _spawn_mon_drop(drop_id, amount_micro, pos)
+			if coin == null:
+				continue
+		else:
+			coin.global_position = pos
+			if coin.has_method("setup"):
+				coin.call("setup", drop_id, amount_micro)
+	for drop_id in mon_drop_nodes.keys():
+		if not seen.has(drop_id):
+			_despawn_mon_drop(drop_id)
+	_refresh_nearby_mon_display()
 
-func _update_lootbox_state(lootbox_state: Dictionary, _quantized := false, _snap := false) -> void:
-	# Same server-authoritative model as the chicken: the server owns the spot and
-	# the holder; a carried lootbox rides the holder's back. Positions are always
-	# quantized by the server.
-	lootbox_is_held = bool(lootbox_state.get("h", lootbox_state.get("isHeld", false)))
-	lootbox_holder_id = str(lootbox_state.get("o", lootbox_state.get("holderId", "")))
-	var has_pos := lootbox_state.has("x")
-	var pos := Vector3(
-		_decode_pos(lootbox_state, "x", true),
-		_decode_pos(lootbox_state, "y", true),
-		_decode_pos(lootbox_state, "z", true)
-	)
-	_set_item_server_state("LootBox", lootbox_is_held, lootbox_holder_id, pos, has_pos)
-	_handle_lootbox_state_event(lootbox_is_held, lootbox_holder_id)
 
-func is_local_player_holding_lootbox() -> bool:
-	return lootbox_is_held and lootbox_holder_id == player_id
+func _spawn_mon_drop(drop_id: String, amount_micro: int, pos: Vector3) -> Node3D:
+	if MON_COIN_SCENE == null:
+		return null
+	var coin := MON_COIN_SCENE.instantiate() as Node3D
+	if coin == null:
+		return null
+	coin.name = "MonDrop_%s" % drop_id
+	var parent := get_parent()
+	if parent == null:
+		parent = self
+	parent.add_child(coin)
+	coin.global_position = pos
+	if coin.has_method("setup"):
+		coin.call("setup", drop_id, amount_micro)
+	# The scene always exposes this property; set() is harmless for a custom
+	# coin scene that does not.
+	coin.set("player_manager", self)
+	mon_drop_nodes[drop_id] = coin
+	return coin
 
-func get_lootbox_node() -> RigidBody3D:
-	_cache_lootbox_node()
-	return lootbox_node
+
+func _despawn_mon_drop(drop_id: String) -> void:
+	var coin = mon_drop_nodes.get(drop_id)
+	mon_drop_nodes.erase(drop_id)
+	if coin != null and is_instance_valid(coin):
+		coin.queue_free()
+
+
+func _refresh_nearby_mon_display() -> void:
+	var nearest_micro := 0
+	var nearest_dist := 999999.0
+	var local: Node3D = players.get(player_id) as Node3D
+	if local != null and is_instance_valid(local):
+		var lp := local.global_position
+		for drop_id in mon_drop_nodes.keys():
+			var coin = mon_drop_nodes.get(drop_id)
+			if coin == null or not is_instance_valid(coin):
+				continue
+			var d := lp.distance_to(coin.global_position)
+			if d < nearest_dist:
+				nearest_dist = d
+				nearest_micro = int(coin.get("amount_micro"))
+	# Only surface a "nearby" value when a coin is actually close enough to be
+	# relevant; the full on-ground pool is already shown separately.
+	if nearest_dist > 20.0:
+		nearest_micro = 0
+	if nearest_micro != _nearby_mon_micro:
+		_nearby_mon_micro = nearest_micro
+		_push_mon_display()
+
+
+# Sent when the local player walks over a coin. The server validates range and
+# removes the coin atomically, then broadcasts the new `mon_drops` set.
+func request_mon_pickup(drop_id: String) -> void:
+	if drop_id == "" or player_id == "" or ws == null:
+		return
+	if ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	ws.send(MsgPack.pack({"type": "mon_pickup_request", "drop_id": drop_id}))
 
 
 # Called by a local pickup right after it is grabbed or released. The hold is
@@ -1229,10 +1324,6 @@ func notify_item_held(item_id: String) -> void:
 		chicken_is_held = true
 		chicken_holder_id = player_id
 		_handle_chicken_state_event(chicken_is_held, chicken_holder_id)
-	elif item_id == "LootBox":
-		lootbox_is_held = true
-		lootbox_holder_id = player_id
-		_handle_lootbox_state_event(lootbox_is_held, lootbox_holder_id)
 	_send_item_hold_message("pickup_request", item_id)
 
 
@@ -1246,10 +1337,6 @@ func notify_item_dropped(item_id: String) -> void:
 		chicken_is_held = false
 		chicken_holder_id = ""
 		_handle_chicken_state_event(chicken_is_held, chicken_holder_id)
-	elif item_id == "LootBox":
-		lootbox_is_held = false
-		lootbox_holder_id = ""
-		_handle_lootbox_state_event(lootbox_is_held, lootbox_holder_id)
 	_send_item_hold_message("drop_request", item_id)
 
 
@@ -1275,7 +1362,7 @@ func _send_item_hold_message(msg_type: String, item_id: String) -> void:
 # --- SERVER-AUTHORITATIVE ITEM APPLICATION ---
 
 func _is_objective_item_id(item_id: String) -> bool:
-	return item_id == "Chicken" or item_id == "LootBox"
+	return item_id == "Chicken"
 
 
 func _is_known_item_id(item_id: String) -> bool:
@@ -1443,9 +1530,8 @@ func _release_local_item_hold(item_id: String) -> void:
 
 
 # Per-frame visual pass for items carried by OTHER players: power-ups are hidden,
-# objective items ride the holder's back (so everyone sees the chicken/lootbox) and
-# a weapon shows in the holder's hand. The local holder is left alone — its own
-# pickup drives the local copy.
+# the chicken rides the holder's back and a weapon shows in the holder's hand. The
+# local holder is left alone — its own pickup drives the local copy.
 func _update_item_hold_visuals() -> void:
 	for item_id in item_is_held.keys():
 		if not bool(item_is_held[item_id]):
@@ -1483,28 +1569,6 @@ func _update_item_hold_visuals() -> void:
 			if node.has_method("set_remote_held"):
 				node.call("set_remote_held", true)
 			node.visible = false
-
-
-const LOOTBOX_HOLD_DISTANCE: float = 1.0
-const LOOTBOX_HOLD_HEIGHT: float = 0.75
-
-func build_local_lootbox_payload(player_pos: Vector3, view_forward: Vector3, visual_rot_y: float):
-	if not is_local_player_holding_lootbox():
-		return null
-	var forward = view_forward
-	forward.y = 0.0
-	if forward.length_squared() < 0.0001:
-		forward = Vector3.FORWARD
-	else:
-		forward = forward.normalized()
-	var target_pos = player_pos + (forward * LOOTBOX_HOLD_DISTANCE)
-	target_pos.y += LOOTBOX_HOLD_HEIGHT
-	return {
-		"x": target_pos.x,
-		"y": target_pos.y,
-		"z": target_pos.z,
-		"rotation_y": visual_rot_y
-	}
 
 
 # --- VEHICLE SYNC ---
@@ -2288,27 +2352,6 @@ func _handle_chicken_state_event(current_is_held: bool, current_holder_id: Strin
 
 	_last_chicken_is_held = current_is_held
 	_last_chicken_holder_id = current_holder_id
-
-func _handle_lootbox_state_event(current_is_held: bool, current_holder_id: String) -> void:
-	var holder_name = _get_player_display_name(current_holder_id)
-	var local_name = _get_player_display_name(player_id)
-
-	if not _last_lootbox_is_held and current_is_held and current_holder_id == player_id:
-		_emit_player_event(
-			"lootbox_picked",
-			"%s picked the lootbox" % holder_name,
-			{"item": "lootbox", "action": "pick"}
-		)
-
-	if _last_lootbox_is_held and _last_lootbox_holder_id == player_id and not current_is_held:
-		_emit_player_event(
-			"lootbox_dropped",
-			"%s dropped the lootbox" % local_name,
-			{"item": "lootbox", "action": "drop"}
-		)
-
-	_last_lootbox_is_held = current_is_held
-	_last_lootbox_holder_id = current_holder_id
 
 # --- REMOTE SHOT LOS (local testing) ---
 # Mirrors the gun rows in player.gd WEAPON_FIRE_FX so a replayed remote shot can

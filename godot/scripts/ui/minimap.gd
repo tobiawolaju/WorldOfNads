@@ -6,7 +6,6 @@ extends Control
 @export var minimap_container: Control
 @export var player_pointer: TextureRect
 @export var chicken_pointer: TextureRect
-@export var lootbox_pointer: TextureRect
 @export var pickup_pointer: TextureRect # Template; one clone is spawned per pickup
 @export var storm_overlay: TextureRect
 @export var bus_path_overlay: BusPathOverlay # Draws the white bus-route circle above the background
@@ -24,7 +23,6 @@ var local_player: Node3D = null
 var local_camera: Camera3D = null
 var chicken_target: Node3D = null
 var player_manager: Node = null
-var lootbox_target: Node3D = null
 var _storm_eye_node: Node3D = null
 
 # One white pointer per pickup in the "local_pickup_items" group.
@@ -154,7 +152,6 @@ func _ready() -> void:
 	# Center the pointer automatically
 	_setup_pointer(player_pointer)
 	_setup_pointer(chicken_pointer)
-	_setup_pointer(lootbox_pointer)
 	if pickup_pointer:
 		# The template never shows; clones are created for each pickup.
 		pickup_pointer.visible = false
@@ -578,9 +575,6 @@ func _process(_delta: float) -> void:
 	if chicken_pointer:
 		_update_chicken_pointer()
 
-	if lootbox_pointer:
-		_update_lootbox_pointer()
-
 	if pickup_pointer and _pickup_targets.size() > 0:
 		_update_pickup_pointers()
 
@@ -683,8 +677,8 @@ func _refresh_targets() -> void:
 			local_camera = camera_candidate
 
 	# Resolve the manager once and reuse it. It is a persistent node, so a
-	# tree-wide find_child on every ~33 Hz update (while the chicken/lootbox
-	# have not spawned yet) is pure waste.
+	# tree-wide find_child on every ~33 Hz update (while the chicken has not
+	# spawned yet) is pure waste.
 	if player_manager == null or not is_instance_valid(player_manager):
 		player_manager = _find_player_manager()
 
@@ -695,14 +689,6 @@ func _refresh_targets() -> void:
 			chicken_target = get_tree().get_first_node_in_group("chicken") as Node3D
 		if chicken_target == null or not is_instance_valid(chicken_target):
 			chicken_target = get_tree().root.find_child("Chicken", true, false) as Node3D
-
-	if lootbox_target == null or not is_instance_valid(lootbox_target):
-		if player_manager != null and player_manager.has_method("get_lootbox_node"):
-			lootbox_target = player_manager.call("get_lootbox_node")
-		if lootbox_target == null or not is_instance_valid(lootbox_target):
-			lootbox_target = get_tree().get_first_node_in_group("lootbox") as Node3D
-		if lootbox_target == null or not is_instance_valid(lootbox_target):
-			lootbox_target = get_tree().root.find_child("LootBox", true, false) as Node3D
 
 	if pickup_pointer:
 		_refresh_pickup_targets()
@@ -833,7 +819,6 @@ func _place_marker_at_screen(screen_pos: Vector2) -> void:
 
 func _sync_pointer_labels() -> void:
 	_update_pointer_label(chicken_pointer, "Chicken")
-	_update_pointer_label(lootbox_pointer, "Lootbox")
 	for id in _pickup_pointers:
 		var ptr: TextureRect = _pickup_pointers.get(id)
 		if ptr != null and is_instance_valid(ptr):
@@ -914,8 +899,6 @@ func _pickup_display_name(node: Node) -> String:
 				return "Leap"
 			LocalPickup.PowerUpMode.CHICKEN:
 				return "Chicken"
-			LocalPickup.PowerUpMode.LOOTBOX:
-				return "Lootbox"
 			_:
 				var lbl_text = str(node.call("power_up_label"))
 				return lbl_text.capitalize() if lbl_text != "" else "Item"
@@ -945,9 +928,9 @@ func _refresh_pickup_targets() -> void:
 	_last_pickup_rescan_ms = now_ms
 
 	# One pointer per pickup currently in the world. Held/local items are skipped
-	# so a carried pickup stops showing up while it rides on the player. Objective
-	# items (chicken/lootbox) are skipped too: they have their own dedicated
-	# pointers, so a generic white pickup pointer would overlap them.
+	# so a carried pickup stops showing up while it rides on the player. The
+	# chicken is skipped too: it has its own dedicated pointer, so a generic white
+	# pickup pointer would overlap it.
 	var current: Array[Node] = get_tree().get_nodes_in_group("local_pickup_items")
 	var seen := {}
 	for node in current:
@@ -1025,28 +1008,6 @@ func _update_chicken_pointer() -> void:
 	_chicken_map_pixel = clamped_pos
 	_update_pointer_label(chicken_pointer, "Chicken")
 
-
-func _update_lootbox_pointer() -> void:
-	if lootbox_target == null or not is_instance_valid(lootbox_target):
-		lootbox_pointer.visible = false
-		_update_pointer_label(lootbox_pointer, "Lootbox")
-		return
-
-	var mm_pos: Vector2 = _world_to_minimap(lootbox_target.global_position)
-	var mm_size: Vector2 = minimap_container.size
-
-	var half_pointer: Vector2 = lootbox_pointer.size * 0.5
-	# Clamp the center to the map edge so half the marker can sit outside the
-	# minimap, making edge targets read as on top of the map border.
-	var clamped_pos := Vector2(
-		clampf(mm_pos.x, 0.0, mm_size.x),
-		clampf(mm_pos.y, 0.0, mm_size.y)
-	)
-
-	lootbox_pointer.visible = true
-	lootbox_pointer.position = clamped_pos - half_pointer
-	lootbox_pointer.rotation = 0.0
-	_update_pointer_label(lootbox_pointer, "Lootbox")
 
 func _update_storm_overlay() -> void:
 	if not _is_fullscreen:

@@ -12,7 +12,6 @@ const FADE_TIME: float = 0.25
 ## _process was a fresh allocation on the HUD's hottest path, every frame.
 const HOLD_PROBES: Array = [
 	&"_is_local_holding_chicken",
-	&"_is_local_holding_lootbox",
 	&"_is_local_holding_pickup",
 ]
 

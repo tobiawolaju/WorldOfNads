@@ -245,37 +245,41 @@ func update_xp_display(total_xp: int) -> void:
 			_xp_pop_tween = _play_reward_pop(xp_stream_label, _xp_base_color, _xp_pop_tween)
 		_last_xp_shown = total_xp
 
-func update_mon_display(earned_mon: float, pool_remaining: float) -> void:
-	if pool_remaining <= 0.0:
-		# A room without a match (the shared practice lobby) has no escrow behind
-		# it, so it has no prize pool. Say so instead of streaming MON that will
-		# never be paid out.
-		if mon_stream_label:
+func update_mon_display(carried_mon: float, pool_remaining: float, nearby_micro: int = 0) -> void:
+	# `carried_mon` is the local player's wallet in this match; `pool_remaining`
+	# is MON still on the ground (uncollected drops + the split remainder). A room
+	# without a funded match has neither, and must not imply a payout.
+	var has_match_mon := carried_mon > 0.0 or pool_remaining > 0.0 or nearby_micro > 0
+	if mon_stream_label:
+		if has_match_mon:
+			mon_stream_label.text = "%.3f MON" % carried_mon
+			if _last_mon_shown >= 0.0 and carried_mon > _last_mon_shown + 0.0005:
+				_mon_pop_tween = _play_reward_pop(mon_stream_label, _mon_base_color, _mon_pop_tween)
+			_last_mon_shown = carried_mon
+		else:
 			mon_stream_label.text = ""
 			_last_mon_shown = -1.0
-		if prize_pool_label:
-			prize_pool_label.text = "No prize pool"
-		return
-	if mon_stream_label:
-		# 3 decimals so the lootbox stream (a few thousandths per second) is
-		# visible ticking up.
-		mon_stream_label.text = "+ %.3f MON" % earned_mon
-		if _last_mon_shown >= 0.0 and earned_mon > _last_mon_shown + 0.0005:
-			_mon_pop_tween = _play_reward_pop(mon_stream_label, _mon_base_color, _mon_pop_tween)
-		_last_mon_shown = earned_mon
 	if prize_pool_label:
+		if not has_match_mon:
+			prize_pool_label.text = "No prize pool"
+			return
 		pool_remaining = maxf(0.0, pool_remaining)
-		if pool_remaining >= 1000.0:
+		var pool_text := ""
+		if pool_remaining <= 0.0:
+			pool_text = "All MON collected"
+		elif pool_remaining >= 1000.0:
 			var k_val = pool_remaining / 1000.0
 			if is_equal_approx(k_val, floor(k_val)):
-				prize_pool_label.text = "%dk MON pool" % int(k_val)
+				pool_text = "%dk MON on ground" % int(k_val)
 			else:
-				prize_pool_label.text = "%.1fk MON pool" % k_val
+				pool_text = "%.1fk MON on ground" % k_val
 		elif pool_remaining >= 100.0 or is_equal_approx(pool_remaining, round(pool_remaining)):
-			prize_pool_label.text = "%d MON pool" % int(pool_remaining)
+			pool_text = "%d MON on ground" % int(pool_remaining)
 		else:
-			# The pool is 0.18 x the prize, so it usually has cents: show them.
-			prize_pool_label.text = "%.2f MON pool" % pool_remaining
+			pool_text = "%.2f MON on ground" % pool_remaining
+		if nearby_micro > 0:
+			pool_text += " · %.2f nearby" % (float(nearby_micro) / 1_000_000.0)
+		prize_pool_label.text = pool_text
 
 ## Chicken holder/countdown as a pinned chat row above the history (progress bar
 ## UI removed). Keeping it out of `_entries` means the one-second tick cannot
@@ -643,15 +647,20 @@ func _pick_contextual_emote(lower: String, event_type: String, event_data: Dicti
 	if lower.contains("joined the party") or lower.contains("joined the game") or lower.contains("joined the match"):
 		return _choose_fresh([EMOTE_POGGERS])
 
-	# Chicken/loot steals and pickups.
-	if lower.contains("stole the chicken") or lower.contains("stole the lootbox"):
+	# Chicken steals and pickups.
+	if lower.contains("stole the chicken"):
 		return _choose_fresh([EMOTE_PEPELAUGH, EMOTE_POGGERS])
-	if lower.contains("picked the chicken") or lower.contains("picked up the chicken") or lower.contains("picked the lootbox") or lower.contains("picked up the lootbox"):
+	if lower.contains("picked the chicken") or lower.contains("picked up the chicken"):
 		return _choose_fresh([EMOTE_POGGERS])
 
-	# Drops/losses of objective items.
-	if lower.contains("dropped the chicken") or lower.contains("lost the chicken") \
-			or lower.contains("dropped the lootbox") or lower.contains("lost the lootbox"):
+	# Drops/losses of the chicken.
+	if lower.contains("dropped the chicken") or lower.contains("lost the chicken"):
+		return _choose_fresh([EMOTE_PEPEHANDS, EMOTE_SADGE])
+
+	# MON collected / dropped.
+	if lower.contains("collected") and lower.contains("mon"):
+		return _choose_fresh([EMOTE_POGGERS, EMOTE_HYPERCLAP])
+	if lower.contains("dropped") and lower.contains("mon"):
 		return _choose_fresh([EMOTE_PEPEHANDS, EMOTE_SADGE])
 
 	# Eliminations / deaths.
@@ -1023,7 +1032,6 @@ func _split_message_actor_and_text(message: String) -> Dictionary:
 	var verb_splits := [
 		" eliminated ",
 		" stole the chicken from ",
-		" stole the lootbox from ",
 	]
 	for sep in verb_splits:
 		var idx := safe_message.find(sep)

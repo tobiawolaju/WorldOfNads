@@ -1868,13 +1868,17 @@ func _build_reward_card(row: Dictionary) -> Control:
 	return panel
 
 
-# Which pot the row came out of, in the same words as the web dashboard.
+# Which pot the row came out of, in the same words as the web dashboard. The
+# on-chain vault is still the old lootbox contract, but players only ever see the
+# in-game MON pool wording. Older persisted rows still carry the legacy category,
+# so both spellings map to the same player-facing name.
 func _reward_title(row: Dictionary) -> String:
 	var kind := str(row.get("kind", ""))
-	if kind == "lootbox" or str(row.get("category", "")) == "lootbox":
-		return "Lootbox pool"
+	var category := str(row.get("category", ""))
+	if kind == "mon" or kind == "lootbox" or category == "mon" or category == "lootbox":
+		return "MON pool"
 	if kind == "stream":
-		return "Lootbox stream"
+		return "MON payout"
 	return "Match prize"
 
 

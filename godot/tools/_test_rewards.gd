@@ -59,20 +59,22 @@ func _test_hud_counters() -> void:
 	hud.update_xp_display(125)
 	_check("a repeated value does not re-render", xp_label.text == "+ 125 XP")
 
-	# MON: three decimals, because the lootbox stream ticks in thousandths.
+	# MON: carried balance, three decimals; the remainder on the ground is separate.
 	hud.update_mon_display(0.0042, 18.0)
-	_check("MON stream renders 3 decimals", mon_label.text == "+ 0.004 MON")
-	_check("whole MON pool renders without decimals", pool_label.text == "18 MON pool")
+	_check("carried MON renders 3 decimals", mon_label.text == "0.004 MON")
+	_check("whole MON on ground renders without decimals", pool_label.text == "18 MON on ground")
 	hud.update_mon_display(0.5, 1000.0)
-	_check("k-suffixed pool", pool_label.text == "1k MON pool")
+	_check("k-suffixed ground MON", pool_label.text == "1k MON on ground")
 	hud.update_mon_display(0.5, 1500.0)
-	_check("fractional k-suffixed pool", pool_label.text == "1.5k MON pool")
+	_check("fractional k-suffixed ground MON", pool_label.text == "1.5k MON on ground")
 	hud.update_mon_display(18.4213, 18.4213)
-	_check("fractional MON pool keeps cents", pool_label.text == "18.42 MON pool")
+	_check("fractional ground MON keeps cents", pool_label.text == "18.42 MON on ground")
+	hud.update_mon_display(18.4213, 0.0)
+	_check("all MON collected is called out", pool_label.text == "All MON collected")
 
 	# A room with no match has no escrow: say so instead of streaming fake MON.
 	hud.update_mon_display(0.0, 0.0)
-	_check("no-pool room hides the MON stream", mon_label.text == "")
+	_check("no-pool room hides the carried MON", mon_label.text == "")
 	_check("no-pool room says so", pool_label.text == "No prize pool")
 
 	# The possession bar was removed; the call must stay a harmless no-op.
@@ -232,12 +234,12 @@ func _test_dashboard_rewards() -> void:
 			"createdAt": "2026-11-13T10:20:30.000Z",
 		},
 		{
-			"id": "settlement-match-42-alice-lootbox",
+			"id": "settlement-match-42-alice-mon",
 			"username": "alice",
 			"matchId": "match-42",
 			"source": "Acme",
-			"category": "lootbox",
-			"kind": "lootbox",
+			"category": "mon",
+			"kind": "mon",
 			"amount": "1.0500 MON",
 			"amountMon": 1.05,
 			"pending": true,
@@ -251,8 +253,8 @@ func _test_dashboard_rewards() -> void:
 	_check("a broken date renders as nothing", dashboard._reward_date("not-a-date") == "")
 	_check("legacy rows without a formatted amount still show one", dashboard._reward_amount({"amountMon": 3.5}) == "3.5000 MON")
 	_check("a formatted amount is shown as written", dashboard._reward_amount(rows[0]) == "7.2000 MON")
-	_check("a stream row is named", dashboard._reward_title({"kind": "stream"}) == "Lootbox stream")
-	_check("a lootbox row is named", dashboard._reward_title(rows[1]) == "Lootbox pool")
+	_check("a stream row is named", dashboard._reward_title({"kind": "stream"}) == "MON payout")
+	_check("a MON row is named", dashboard._reward_title(rows[1]) == "MON pool")
 	_check("a prize row is named", dashboard._reward_title(rows[0]) == "Match prize")
 	_check("paid rows say paid", dashboard._reward_meta(rows[0]) == "13 Nov 2026 · match-42 · paid")
 	_check("pending rows say pending", dashboard._reward_meta(rows[1]) == "12 Nov 2026 · match-42 · pending")

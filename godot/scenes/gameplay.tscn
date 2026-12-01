@@ -113,10 +113,6 @@ power_up_mode = 4
 transform = Transform3D(0.5399036, 0, 0.84172684, 0, 1, 0, -0.84172684, 0, 0.5399036, 1.246697, 5.703834, -0.28305912)
 power_up_mode = 5
 
-[node name="LootBox" parent="." unique_id=784657971 instance=ExtResource("13_nt65e")]
-transform = Transform3D(0.5399036, 0, 0.84172684, 0, 1, 0, -0.84172684, 0, 0.5399036, 1.246697, 5.703834, -0.9042039)
-power_up_mode = 6
-
 [node name="WeaponSword" parent="." unique_id=820653889 instance=ExtResource("14_weapons")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 1.4365964, 0.1)
 

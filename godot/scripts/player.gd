@@ -9,7 +9,7 @@ const JUMP_VELOCITY: float = 6
 const SPEED: float = 5.00
 const DEADZONE: float = 0.12
 const PICKUP_REQUEST_COOLDOWN_MS: int = 150
-## How close the chicken/lootbox must be before a pickup_request is even sent.
+## How close the chicken must be before a pickup_request is even sent.
 ## Mirrors the server's PICKUP_RADIUS so every press we send is one the server
 ## will honour (its old 1.1 radius silently rejected grabs the client signalled
 ## as available from its 2.0 grab area — the "can't pick the chicken" feel).
@@ -622,7 +622,6 @@ var _camera_ground_ray_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParam
 var _camera_shape_query_ready: bool = false
 var _cached_shader_player_pos: Vector3 = Vector3.INF
 var _cached_chicken_node: RigidBody3D = null
-var _cached_lootbox_node: RigidBody3D = null
 ## Every pickup in LocalPickup.GROUP, cached. The HUD asks whether anything is in
 ## grab range ten times a second, and walking the group on every ask cost ~50 us;
 ## rebuilding the list only when a node enters or leaves the tree costs ~3 us.
@@ -1038,8 +1037,7 @@ func _perform_pickup_request() -> void:
 	if _is_local_holding_pickup() or held_power_up_mode != LocalPickup.PowerUpMode.NONE:
 		# A held power-up is USED, not dropped: it vanishes and recycles to a
 		# random far-away spot on the map (effects are not implemented yet).
-		# Objective items (chicken / lootbox) and plain NONE-mode pickups are
-		# dropped instead.
+		# The objective chicken and plain NONE-mode pickups are dropped instead.
 		if _is_objective_item_mode(held_power_up_mode):
 			_drop_local_pickup()
 		elif held_power_up_mode != LocalPickup.PowerUpMode.NONE:
@@ -1047,7 +1045,7 @@ func _perform_pickup_request() -> void:
 		else:
 			_drop_local_pickup()
 		return
-	if _is_local_holding_chicken() or _is_local_holding_lootbox():
+	if _is_local_holding_chicken():
 		_drop_object()
 		return
 	# The grab prompt is about to act on the highlighted item: drop the outline
@@ -1380,7 +1378,7 @@ func _physics_process(delta: float) -> void:
 	# --- STAMINA ---
 	# The component owns the pool; this frame only reports the player's intent.
 	var is_moving_input := move_direction.length_squared() > 0.05
-	var is_holding := _is_local_holding_chicken() or _is_local_holding_lootbox() or _is_local_holding_pickup()
+	var is_holding := _is_local_holding_chicken() or _is_local_holding_pickup()
 	# PUMP sprint: hold the Action button while it shows the idle PUMP (nothing
 	# to grab/use) to run at 2x speed and burn stamina as if carrying something.
 	var pump_held := movement_allowed and Input.is_action_pressed("pickup")
@@ -2084,7 +2082,6 @@ func _try_pickup():
 	if best_target == null:
 		var entities: Array[RigidBody3D] = [
 			_get_cached_chicken_node(),
-			_get_cached_lootbox_node(),
 		]
 		var fallback_dist: float = ITEM_PICKUP_RADIUS
 		for entity in entities:
@@ -2102,13 +2099,13 @@ func _try_pickup():
 		}))
 
 func _drop_object():
-	if not _is_local_holding_chicken() and not _is_local_holding_lootbox():
+	if not _is_local_holding_chicken():
 		return
 	if not root or not root.ws:
 		return
 	if root.ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
-	var item_id = "Chicken" if _is_local_holding_chicken() else "LootBox"
+	var item_id = "Chicken"
 	var throw_dir = -camera.global_transform.basis.z
 	root.ws.send(MsgPack.pack({
 		"type": "drop_request",
@@ -2121,10 +2118,10 @@ func _drop_object():
 func _is_local_holding_pickup() -> bool:
 	return held_local_pickup != null and is_instance_valid(held_local_pickup) and held_local_pickup.has_method("is_being_held") and held_local_pickup.is_being_held()
 
-# Objective items (chicken / lootbox) are carried and dropped like a plain
-# pickup — they are never consumed as a power-up.
+# The objective chicken is carried and dropped like a plain pickup — it is never
+# consumed as a power-up.
 func _is_objective_item_mode(mode: int) -> bool:
-	return mode == LocalPickup.PowerUpMode.CHICKEN or mode == LocalPickup.PowerUpMode.LOOTBOX
+	return mode == LocalPickup.PowerUpMode.CHICKEN
 
 func _find_nearest_local_pickup() -> RigidBody3D:
 	_refresh_local_pickup_nodes()
@@ -2176,7 +2173,7 @@ func _try_pickup_local() -> bool:
 	if target == null:
 		return false
 	# A running timed power-up effect only blocks a new POWER-UP pickup.
-	# Objective items (chicken / lootbox) can still be grabbed mid-effect.
+	# The objective chicken can still be grabbed mid-effect.
 	var target_mode_value = target.get("power_up_mode")
 	var target_mode := int(target_mode_value) if target_mode_value != null else LocalPickup.PowerUpMode.NONE
 	if _active_power_up_remaining > 0.0 and not _is_objective_item_mode(target_mode):
@@ -2185,8 +2182,8 @@ func _try_pickup_local() -> bool:
 		return false
 	held_local_pickup = target
 	last_pickup_request_ms = now
-	# Remember the mode and surface it in the HUD Action button. Objective items
-	# (chicken / lootbox) show their caption here too.
+	# Remember the mode and surface it in the HUD Action button. The chicken shows
+	# its caption here too.
 	var mode_value = target.get("power_up_mode")
 	held_power_up_mode = int(mode_value) if mode_value != null else LocalPickup.PowerUpMode.NONE
 	_update_hud_power_up()
@@ -3017,7 +3014,7 @@ func _action_is_idle_for_pump(delta: float) -> bool:
 		return false
 	if _is_local_holding_pickup() or held_power_up_mode != LocalPickup.PowerUpMode.NONE:
 		return false
-	if _is_local_holding_chicken() or _is_local_holding_lootbox():
+	if _is_local_holding_chicken():
 		return false
 	if _active_power_up_remaining > 0.0 and _active_power_up_mode != LocalPickup.PowerUpMode.NONE:
 		return false
@@ -3045,7 +3042,6 @@ func has_pickable_in_range() -> bool:
 				return true
 	var entities: Array[RigidBody3D] = [
 		_get_cached_chicken_node(),
-		_get_cached_lootbox_node(),
 	]
 	for entity in entities:
 		if entity != null and entity.is_in_group("pickup_items") \
@@ -3078,7 +3074,7 @@ func _get_grab_highlight_target() -> Node3D:
 		return null
 	if _is_local_holding_pickup() or held_power_up_mode != LocalPickup.PowerUpMode.NONE:
 		return null
-	if _is_local_holding_chicken() or _is_local_holding_lootbox():
+	if _is_local_holding_chicken():
 		return null
 	# A running timed effect owns the Action button caption, so it is not a GRAB.
 	if _active_power_up_remaining > 0.0 and _active_power_up_mode != LocalPickup.PowerUpMode.NONE:
@@ -3095,7 +3091,7 @@ func _get_grab_highlight_target() -> Node3D:
 
 func _find_nearest_objective_pickup() -> RigidBody3D:
 	# Mirrors _try_pickup(): bodies inside the grab area first, then a direct
-	# distance fallback for the chicken / lootbox (server-authoritative items).
+	# distance fallback for the chicken (server-authoritative).
 	var best_target: RigidBody3D = null
 	var shortest_dist: float = INF
 	if pickup_area != null:
@@ -3107,7 +3103,7 @@ func _find_nearest_objective_pickup() -> RigidBody3D:
 					best_target = body
 	if best_target == null:
 		var fallback_dist: float = ITEM_PICKUP_RADIUS
-		for entity in [_get_cached_chicken_node(), _get_cached_lootbox_node()]:
+		for entity in [_get_cached_chicken_node()]:
 			if entity != null and is_instance_valid(entity) and entity.is_in_group("pickup_items"):
 				var dist: float = global_position.distance_to(entity.global_position)
 				if dist < fallback_dist:
@@ -3317,8 +3313,8 @@ func _update_hud_power_up() -> void:
 		uses_total = held_weapon_max_uses
 	elif held_power_up_mode != LocalPickup.PowerUpMode.NONE:
 		if _is_objective_item_mode(held_power_up_mode):
-			# Objective items (chicken / lootbox) are carried, never used: the
-			# Action button is a plain white DROP, with no effect ring.
+			# The objective chicken is carried, never used: the Action button is a
+			# plain white DROP, with no effect ring.
 			label = "DROP"
 			color = Color.WHITE
 			duration = 0.0
@@ -3646,7 +3642,7 @@ func die() -> void:
 	velocity_y = 0.0
 	
 	# Drop held items
-	if _is_local_holding_chicken() or _is_local_holding_lootbox():
+	if _is_local_holding_chicken():
 		_drop_object()
 	if _is_local_holding_pickup():
 		# An unused power-up stays where the player died (never recycled to a
@@ -3760,11 +3756,6 @@ func _is_local_holding_chicken() -> bool:
 	if not root or not root.has_method("is_local_player_holding_chicken"):
 		return false
 	return root.is_local_player_holding_chicken()
-
-func _is_local_holding_lootbox() -> bool:
-	if not root or not root.has_method("is_local_player_holding_lootbox"):
-		return false
-	return root.is_local_player_holding_lootbox()
 
 var _spring_rv: Array = [0.0, 0.0]
 var _spring_rv3: Array = [Vector3.ZERO, Vector3.ZERO]
@@ -4103,7 +4094,6 @@ func _send_state_to_server(_force_send := false) -> void:
 		_payload["act"] = _weapon_action_kind
 		_payload["act_seq"] = _weapon_action_seq
 		_payload.erase("chicken")
-		_payload.erase("lootbox")
 		root.ws.send(MsgPack.pack(_payload))
 
 func _update_global_player_shader_pos(force: bool = false) -> void:
@@ -4218,16 +4208,6 @@ func _get_cached_chicken_node() -> RigidBody3D:
 		if chicken is RigidBody3D:
 			_cached_chicken_node = chicken
 			return _cached_chicken_node
-	return null
-
-func _get_cached_lootbox_node() -> RigidBody3D:
-	if _cached_lootbox_node != null and is_instance_valid(_cached_lootbox_node):
-		return _cached_lootbox_node
-	if root and root.has_method("get_lootbox_node"):
-		var lootbox = root.get_lootbox_node()
-		if lootbox is RigidBody3D:
-			_cached_lootbox_node = lootbox
-			return _cached_lootbox_node
 	return null
 
 func _update_fall_sound(prev_anim: String, next_anim: String) -> void:
