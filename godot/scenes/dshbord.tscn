@@ -170,8 +170,8 @@ script = ExtResource("1_dshb")
 [node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=90563013]
 
 [node name="PreviewBg" type="ColorRect" parent="CanvasLayer" unique_id=1118682287]
-anchors_preset = -1
-anchor_right = 0.65
+anchors_preset = 15
+anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
@@ -215,8 +215,8 @@ expand_mode = 1
 stretch_mode = 6
 
 [node name="PreviewView" type="SubViewportContainer" parent="CanvasLayer" unique_id=355231441]
-anchors_preset = -1
-anchor_right = 0.65
+anchors_preset = 15
+anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
@@ -227,7 +227,7 @@ stretch = true
 own_world_3d = true
 transparent_bg = true
 handle_input_locally = false
-size = Vector2i(325, 500)
+size = Vector2i(500, 500)
 render_target_update_mode = 4
 
 [node name="Camera3D" type="Camera3D" parent="CanvasLayer/PreviewView/SubViewport" unique_id=2018889912]
@@ -398,7 +398,7 @@ mouse_filter = 2
 theme_override_constants/margin_left = 3
 theme_override_constants/margin_top = 23
 theme_override_constants/margin_right = 3
-theme_override_constants/margin_bottom = 42
+theme_override_constants/margin_bottom = 0
 
 [node name="Column" type="VBoxContainer" parent="CanvasLayer/RightPanel/Margin" unique_id=1307403636]
 layout_mode = 2
@@ -644,9 +644,8 @@ autowrap_mode = 2
 layout_mode = 1
 anchors_preset = -1
 anchor_right = 1.0
-anchor_bottom = 1.113
+anchor_bottom = 1.0
 offset_right = 3.0
-offset_bottom = 0.05999756
 grow_horizontal = 2
 grow_vertical = 2
 horizontal_scroll_mode = 3

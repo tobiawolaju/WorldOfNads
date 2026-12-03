@@ -44,6 +44,10 @@ const FONT_UI: Font = preload("res://assets/fonts/font1.ttf")
 const FONT_TAB: Font = preload("res://assets/fonts/font2.ttf")
 const MATCH_SRC: Texture2D = preload("res://assets/img/lobbybg.jpeg")
 const MATCH_CARD_SHADER: Shader = preload("res://assets/shaders/match_card.gdshader")
+# Frontend: 160x180 base/portrait, 330x220 landscape+hover/fine. Godot authoring
+# base is 129x86 for the 330x220 card; portrait keeps the same feel at a smaller size.
+const MATCH_CARD_SIZE_LANDSCAPE := Vector2(129, 86)
+const MATCH_CARD_SIZE_PORTRAIT := Vector2(63, 70)
 # Match-card stat glyphs (filled heart, filled people). The Godot project ships no
 # icon font, so both silhouettes live in one shader and `shape` picks which to draw.
 const MATCH_STAT_ICON_SHADER: Shader = preload("res://assets/shaders/match_stat_icon.gdshader")
@@ -204,6 +208,7 @@ const VARIANT_BORDER_WIDTH: int = 2
 @onready var _right_panel: Control = get_node_or_null("CanvasLayer/RightPanel") as Control
 @onready var _panel_margin: Control = get_node_or_null("CanvasLayer/RightPanel/Margin") as Control
 
+@onready var _tabs_margin: MarginContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/TabsMargin") as MarginContainer
 @onready var _tabs: HBoxContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/TabsMargin/Tabs") as HBoxContainer
 @onready var _tab_badge: Label = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/TabsMargin/Tabs/TabStore/Badge") as Label
 @onready var _filters_events: HBoxContainer = get_node_or_null("CanvasLayer/RightPanel/Margin/Column/FiltersMargin/FiltersEvents") as HBoxContainer
@@ -310,6 +315,7 @@ var _is_counting: bool = false
 var _elapsed: float = 0.0
 var _navigating: bool = false
 var _font_oversampling: float = -1.0
+var _last_portrait_layout: bool = false
 
 # Party state polled from the Node backend. `_party_state` is the caller's party
 # (or empty) and `_party_invites` holds pending invites addressed to them.
@@ -374,10 +380,10 @@ func _ready() -> void:
 	var viewport := get_viewport()
 	if viewport != null and not viewport.size_changed.is_connected(_on_viewport_size_changed):
 		viewport.size_changed.connect(_on_viewport_size_changed)
-	_layout_panel_zoom()
-
 	_ensure_level_icon()
 	_setup_party()
+	_apply_responsive_layout()
+	_layout_panel_zoom()
 
 
 # Dashboard.tsx builds its lobby loop as `new Audio("/lobbysong.mp3")` with
@@ -391,13 +397,184 @@ func _exit_tree() -> void:
 
 
 func _on_viewport_size_changed() -> void:
+	_apply_responsive_layout()
 	_layout_panel_zoom()
 	_layout_event_preview()
+	_frame_preview_camera()
 
 
 func _on_preview_resized() -> void:
 	_frame_preview_camera()
 	_layout_lobby_bg()
+
+
+func _is_portrait_layout() -> bool:
+	var vp := get_viewport()
+	if vp == null:
+		return false
+	var size := vp.get_visible_rect().size
+	# Treat square screens as landscape.
+	return size.x > 0.0 and size.y > size.x and size.x < 768.0
+
+
+func _match_card_size() -> Vector2:
+	return MATCH_CARD_SIZE_PORTRAIT if _is_portrait_layout() else MATCH_CARD_SIZE_LANDSCAPE
+
+
+func _apply_responsive_layout() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var vp_size := vp.get_visible_rect().size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		return
+	var portrait := _is_portrait_layout()
+	var split: float = 0.5 if portrait else 0.65
+
+	# In portrait the right panel starts at the 50% split; remove extra top gaps
+	# so tabs/content begin at the remaining half.
+	if _panel_margin != null:
+		_panel_margin.add_theme_constant_override("margin_top", 0 if portrait else 23)
+		_panel_margin.add_theme_constant_override("margin_bottom", 0)
+	if _tabs_margin != null:
+		_tabs_margin.add_theme_constant_override("margin_top", 0 if portrait else 20)
+
+	if _preview_view != null:
+		if portrait:
+			_preview_view.anchor_left = 0.0
+			_preview_view.anchor_top = 0.0
+			_preview_view.anchor_right = 1.0
+			_preview_view.anchor_bottom = split
+		else:
+			_preview_view.anchor_left = 0.0
+			_preview_view.anchor_top = 0.0
+			_preview_view.anchor_right = 0.65
+			_preview_view.anchor_bottom = 1.0
+		_preview_view.offset_left = 0.0
+		_preview_view.offset_top = 0.0
+		_preview_view.offset_right = 0.0
+		_preview_view.offset_bottom = 0.0
+
+	if _lobby_bg != null:
+		if portrait:
+			_lobby_bg.anchor_left = 0.0
+			_lobby_bg.anchor_top = split * 0.5
+			_lobby_bg.anchor_right = 1.0
+			_lobby_bg.anchor_bottom = split * 0.5
+		else:
+			_lobby_bg.anchor_left = 0.0
+			_lobby_bg.anchor_top = 0.5
+			_lobby_bg.anchor_right = 0.65
+			_lobby_bg.anchor_bottom = 0.5
+		_lobby_bg.offset_left = 0.0
+		_lobby_bg.offset_right = 0.0
+		# _layout_lobby_bg() sets vertical offsets based on preview width/aspect.
+
+	if _party_overlay != null:
+		if portrait:
+			_party_overlay.anchor_left = 0.0
+			_party_overlay.anchor_top = 0.0
+			_party_overlay.anchor_right = 1.0
+			_party_overlay.anchor_bottom = split
+		else:
+			_party_overlay.anchor_left = 0.0
+			_party_overlay.anchor_top = 0.0
+			_party_overlay.anchor_right = 0.65
+			_party_overlay.anchor_bottom = 1.0
+		_party_overlay.offset_left = 0.0
+		_party_overlay.offset_top = 0.0
+		_party_overlay.offset_right = 0.0
+		_party_overlay.offset_bottom = 0.0
+
+	if _right_panel != null:
+		if portrait:
+			_right_panel.anchor_left = 0.0
+			_right_panel.anchor_top = split
+			_right_panel.anchor_right = 1.0
+			_right_panel.anchor_bottom = 1.0
+		else:
+			_right_panel.anchor_left = 0.65
+			_right_panel.anchor_top = 0.0
+			_right_panel.anchor_right = 1.0
+			_right_panel.anchor_bottom = 1.0
+		_right_panel.offset_left = 0.0
+		_right_panel.offset_top = 0.0
+		_right_panel.offset_right = 0.0
+		_right_panel.offset_bottom = 0.0
+
+	if _stat_rail != null:
+		_stat_rail.anchor_left = 0.0
+		_stat_rail.anchor_right = 1.0 if portrait else 0.65
+		_stat_rail.offset_left = 12.0
+		_stat_rail.offset_right = -12.0
+
+	var preview_bottom_anchor := split if portrait else 1.0
+	var preview_right_anchor := 1.0 if portrait else 0.65
+	if _skin_preview != null:
+		_skin_preview.anchor_left = 0.0
+		_skin_preview.anchor_top = preview_bottom_anchor
+		_skin_preview.anchor_right = preview_right_anchor
+		_skin_preview.anchor_bottom = preview_bottom_anchor
+		_skin_preview.offset_left = 28.0
+		_skin_preview.offset_top = -160.0
+		_skin_preview.offset_right = -10.0
+		_skin_preview.offset_bottom = -30.0
+	if _event_preview != null:
+		_event_preview.anchor_left = 0.0
+		_event_preview.anchor_top = preview_bottom_anchor
+		_event_preview.anchor_right = preview_right_anchor
+		_event_preview.anchor_bottom = preview_bottom_anchor
+		_event_preview.offset_left = 28.0
+		_event_preview.offset_top = -120.0
+		_event_preview.offset_right = -10.0
+		_event_preview.offset_bottom = -30.0
+
+	if _play_button != null:
+		if portrait:
+			_play_button.anchor_left = 0.5
+			_play_button.anchor_right = 0.5
+			_play_button.offset_left = -60.0
+			_play_button.offset_right = 60.0
+			_play_button.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		else:
+			_play_button.anchor_left = 1.0
+			_play_button.anchor_right = 1.0
+			_play_button.offset_left = -150.0
+			_play_button.offset_right = -30.0
+			_play_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_play_button.anchor_top = 1.0
+		_play_button.anchor_bottom = 1.0
+		_play_button.offset_top = -80.0
+		_play_button.offset_bottom = -30.0
+
+	if _footer_buttons != null:
+		if portrait:
+			_footer_buttons.anchor_left = 0.5
+			_footer_buttons.anchor_right = 0.5
+			_footer_buttons.offset_left = -130.0
+			_footer_buttons.offset_right = 130.0
+			_footer_buttons.grow_horizontal = Control.GROW_DIRECTION_BOTH
+			_footer_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+		else:
+			_footer_buttons.anchor_left = 1.0
+			_footer_buttons.anchor_right = 1.0
+			_footer_buttons.offset_left = -260.0
+			_footer_buttons.offset_right = -30.0
+			_footer_buttons.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			_footer_buttons.alignment = BoxContainer.ALIGNMENT_END
+		_footer_buttons.anchor_top = 1.0
+		_footer_buttons.anchor_bottom = 1.0
+		_footer_buttons.offset_top = -86.0
+		_footer_buttons.offset_bottom = -30.0
+
+	_layout_lobby_bg()
+
+	var layout_changed := portrait != _last_portrait_layout
+	_last_portrait_layout = portrait
+	if layout_changed and not matches.is_empty():
+		_refresh_matches()
+	if layout_changed:
+		call_deferred("_frame_preview_camera")
 
 
 # The panel is 35% of the viewport and its contents are authored for a 175px-wide
@@ -788,6 +965,10 @@ func _frame_preview_camera() -> void:
 	var half_horizontal := atan(tan(half_vertical) * clampf(pane_size.x / pane_size.y, 0.1, 10.0))
 	var limiting := maxf(minf(half_vertical, half_horizontal), deg_to_rad(5.0))
 	var distance := radius / sin(limiting) * 1.15
+	# In portrait the preview area is shorter; zoom in slightly so the character
+	# reads at a similar size to landscape.
+	if _is_portrait_layout():
+		distance /= 1.0
 
 	_preview_target = target
 	_preview_base_distance = distance
@@ -1055,7 +1236,8 @@ const LOBBY_BG_ASPECT: float = 1216.0 / 523.0
 func _layout_lobby_bg() -> void:
 	if _lobby_bg == null:
 		return
-	var preview_width := get_viewport().get_visible_rect().size.x * 0.65
+	var vp_w := get_viewport().get_visible_rect().size.x
+	var preview_width := vp_w * (1.0 if _is_portrait_layout() else 0.65)
 	if _preview_view != null and _preview_view.size.x > 0.0:
 		preview_width = _preview_view.size.x
 	var height := preview_width / LOBBY_BG_ASPECT
@@ -1462,14 +1644,19 @@ func _build_match_card(match: Dictionary) -> Control:
 	# to black on a completed card.
 	var text_color := Color(0, 0, 0, 1) if status == "completed" else Color(1, 1, 1, 1)
 
-	# `.match-card` is 330x220 in the CSS, laid out at 129x86 here and then drawn
-	# through the match-card shader, which applies the card's `scale: 0.9` and
-	# `skewX(-5deg)` itself. A Panel (not a PanelContainer) is used so the artwork
-	# can sit behind the plate, which pins to the bottom edge.
+	# Frontend: 330x220 landscape/hover-fine, 160x180 portrait mobile base.
+	# Godot authoring base is 129x86 for the 330x220 card; portrait uses a smaller
+	# card like the frontend portrait layout.
+	var card_size := _match_card_size()
+	var sx := card_size.x / MATCH_CARD_SIZE_LANDSCAPE.x
+	var sy := card_size.y / MATCH_CARD_SIZE_LANDSCAPE.y
+	var s := minf(sx, sy)
+
 	var card := Panel.new()
 	card.set_meta("match_id", match_id)
-	card.custom_minimum_size = Vector2(129, 86)
-	card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.set_meta("match_card_base", MATCH_CARD_SIZE_LANDSCAPE)
+	card.custom_minimum_size = card_size
+	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	# PASS lets ScrollContainer receive touch drags for scrolling on mobile while
 	# still allowing tap selection via gui_input.
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1493,43 +1680,35 @@ func _build_match_card(match: Dictionary) -> Control:
 	card.set_meta("card_material", card_material)
 	card.add_child(art)
 
-	# `.match-reward` - dark prize pill pinned to the top-right corner. It renders
-	# upright because .match-card-overlay counter-skews the card, so it is left
-	# unskewed here too. `.match-card-overlay` carries the card's `scale: 0.9`, so
-	# `top/right: 10px` is measured in the overlay and then scaled: the pill's
-	# top-right lands at 0.05 + 10 * 0.9 / 330 = 0.0773 across, not 0.05 + 10/330.
+	# `.match-reward` - dark prize pill pinned to the top-right corner.
 	var prize := Label.new()
 	prize.text = str(match.get("prize", "")).to_upper()
 	prize.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	prize.offset_left = -10.055
-	prize.offset_top = 7.813
-	prize.offset_right = -10.055
-	prize.offset_bottom = 7.813
+	prize.offset_left = -10.055 * sx
+	prize.offset_top = 7.813 * sy
+	prize.offset_right = -10.055 * sx
+	prize.offset_bottom = 7.813 * sy
 	prize.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	prize.grow_vertical = Control.GROW_DIRECTION_END
 	prize.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prize.add_theme_font_size_override("font_size", 4)
+	prize.add_theme_font_size_override("font_size", maxi(3, int(round(4.0 * s))))
 	prize.add_theme_color_override("font_color", text_color)
 	prize.add_theme_stylebox_override("normal", _prize_style())
 	_apply_font(prize, FONT_UI)
 	card.add_child(prize)
 
-	# `.match-card-content` - purple gradient plate along the bottom edge. It sits
-	# inside `.match-card-overlay`, which scales the whole overlay to 0.9, so the
-	# plate is inset 5% on each side and its bottom rests 5% up from the card edge.
+	# `.match-card-content` - purple gradient plate along the bottom edge.
 	var plate := PanelContainer.new()
 	plate.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	plate.anchor_left = 0.05
 	plate.anchor_right = 0.95
-	plate.offset_top = -4.3
-	plate.offset_bottom = -4.3
+	plate.offset_top = -4.3 * sy
+	plate.offset_bottom = -4.3 * sy
 	plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_theme_stylebox_override("panel", _empty_style())
 	card.add_child(plate)
 
-	# The linear-gradient(to top, rgba(160,0,255,.75) ...) sits behind the text and
-	# spans the whole plate, so it is a sibling drawn first.
 	var plate_bg := TextureRect.new()
 	plate_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	plate_bg.texture = _get_plate_gradient(status == "completed")
@@ -1540,13 +1719,10 @@ func _build_match_card(match: Dictionary) -> Control:
 
 	var padding := MarginContainer.new()
 	padding.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	padding.add_theme_constant_override("margin_left", 5)
-	padding.add_theme_constant_override("margin_top", 7)
-	padding.add_theme_constant_override("margin_right", 5)
-	# `.match-card-content` bottom padding went 10px -> 40px in Dashboard.css so the
-	# centred sponsor/description clears the likes + player-count row; 40 * 0.9 *
-	# 129/330 = 14.07 into this layout.
-	padding.add_theme_constant_override("margin_bottom", 14)
+	padding.add_theme_constant_override("margin_left", maxi(2, int(round(5.0 * sx))))
+	padding.add_theme_constant_override("margin_top", maxi(2, int(round(7.0 * sy))))
+	padding.add_theme_constant_override("margin_right", maxi(2, int(round(5.0 * sx))))
+	padding.add_theme_constant_override("margin_bottom", maxi(4, int(round(14.0 * sy))))
 	plate.add_child(padding)
 
 	var content := VBoxContainer.new()
@@ -1571,8 +1747,8 @@ func _build_match_card(match: Dictionary) -> Control:
 		# `.match-details-inner { line-height: 1.2 }` -> 12px * 1.2 = 14.4px, which is
 		# 14.4 * 500/1280 * 0.9 = 5.06px here. Manrope's own line box at size 4 is 7px,
 		# so the leading is pulled back by ~2px to keep the plate the CSS height.
-		desc.add_theme_constant_override("line_spacing", -2)
-		desc.add_theme_font_size_override("font_size", 4)
+		desc.add_theme_constant_override("line_spacing", -mini(2, int(round(2.0 * s))))
+		desc.add_theme_font_size_override("font_size", maxi(3, int(round(4.0 * s))))
 		desc.add_theme_color_override("font_color", text_color if status == "completed" else Color(1, 1, 1, 0.9))
 		_apply_font(desc, FONT_UI)
 		content.add_child(desc)
@@ -1582,27 +1758,22 @@ func _build_match_card(match: Dictionary) -> Control:
 		sponsor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sponsor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sponsor.add_theme_font_size_override("font_size", 6)
+		sponsor.add_theme_font_size_override("font_size", maxi(4, int(round(6.0 * s))))
 		sponsor.add_theme_color_override("font_color", text_color)
 		_apply_font(sponsor, FONT_UI)
 		content.add_child(sponsor)
 
-	# `.match-card-stats` - player count, bottom-left on the card (frontend: people only).
-	# `.match-card-overlay` counter-skews the card and so does the stats row's own
-	# `skewX(5deg)`, so it stays upright here too.
+	# `.match-card-stats` - player count, bottom-left on the card.
 	var stats := HBoxContainer.new()
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# `.match-card-stats { gap: 10px }` -> 10 * 0.9 * 129/330 = 3.52.
-	stats.add_theme_constant_override("separation", 4)
+	stats.add_theme_constant_override("separation", maxi(2, int(round(4.0 * sx))))
 	stats.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	# `left: 10px; bottom: 10px` measured in the 0.9-scaled overlay, so both land at
-	# 5% of the slot plus 10 * 0.9 * 129/330 - the same inset the prize pill uses.
-	stats.offset_left = 9.97
-	stats.offset_bottom = -7.82
+	stats.offset_left = 9.97 * sx
+	stats.offset_bottom = -7.82 * sy
 	stats.grow_horizontal = Control.GROW_DIRECTION_END
 	stats.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	card.add_child(stats)
-	stats.add_child(_build_match_stat(STAT_SHAPE_PEOPLE, _match_player_count(match)))
+	stats.add_child(_build_match_stat(STAT_SHAPE_PEOPLE, _match_player_count(match), s))
 
 	card.gui_input.connect(_on_match_card_input.bind(match_id))
 	card.mouse_entered.connect(_on_match_card_enter.bind(card))
@@ -1610,30 +1781,26 @@ func _build_match_card(match: Dictionary) -> Control:
 	return card
 
 
-func _build_match_stat(shape: int, count: int) -> HBoxContainer:
+func _build_match_stat(shape: int, count: int, s: float = 1.0) -> HBoxContainer:
 	# One `.match-stat`: a black circle holding the white glyph, then the count.
 	var stat := HBoxContainer.new()
 	stat.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# `.match-stat { gap: 5px }` -> 1.76.
-	stat.add_theme_constant_override("separation", 2)
+	stat.add_theme_constant_override("separation", maxi(1, int(round(2.0 * s))))
 
 	# `.match-icon-badge` - 22px black badge behind the white glyph.
 	var badge := Panel.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.custom_minimum_size = Vector2(7.7, 7.7)
+	badge.custom_minimum_size = Vector2(7.7 * s, 7.7 * s)
 	badge.add_theme_stylebox_override("panel", _match_stat_badge_style())
 	stat.add_child(badge)
 
-	# The glyph itself. A Material Symbols glyph at 14px inside the 22px badge leaves
-	# 4px a side, so the icon box is inset by 4 * 0.9 * 129/330 = 1.4 on every edge.
-	# It is a shader rather than a font because the project ships no icon font: see
-	# assets/shaders/match_stat_icon.gdshader.
+	# Glyph shader, inset inside badge.
 	var glyph := ColorRect.new()
 	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	glyph.offset_left = 1.4
-	glyph.offset_top = 1.4
-	glyph.offset_right = -1.4
-	glyph.offset_bottom = -1.4
+	glyph.offset_left = 1.4 * s
+	glyph.offset_top = 1.4 * s
+	glyph.offset_right = -1.4 * s
+	glyph.offset_bottom = -1.4 * s
 	glyph.color = Color(1, 1, 1, 1)
 	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var glyph_material := ShaderMaterial.new()
@@ -1648,7 +1815,7 @@ func _build_match_stat(shape: int, count: int) -> HBoxContainer:
 	label.text = _format_player_count(count)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 4)
+	label.add_theme_font_size_override("font_size", maxi(3, int(round(4.0 * s))))
 	label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
 	_apply_font(label, FONT_UI)
 	stat.add_child(label)
@@ -1991,6 +2158,13 @@ func _refresh_store() -> void:
 		if store_filter != "all" and str(pick.get("tier", "")) != store_filter:
 			continue
 		_store_grid.add_child(_build_store_card(group))
+
+	# Add blank spacers at the end so the last items can be scrolled into view.
+	for i in range(3):
+		var spacer := Control.new()
+		spacer.custom_minimum_size = Vector2(47, 43)
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_store_grid.add_child(spacer)
 
 
 func _build_store_card(group: Dictionary) -> Control:
@@ -2464,8 +2638,9 @@ func _layout_event_preview() -> void:
 	var view_w := get_viewport().get_visible_rect().size.x
 	if view_w <= 0.0:
 		return
-	var max_width := minf(420.0, view_w * 0.65 - 38.0)
-	_event_preview.offset_right = 28.0 + max_width - view_w * 0.65
+	var preview_ratio := 1.0 if _is_portrait_layout() else 0.65
+	var max_width := minf(420.0, view_w * preview_ratio - 38.0)
+	_event_preview.offset_right = 28.0 + max_width - view_w * preview_ratio
 
 
 # ------------------------------------------------------------- shaded/flat toggle

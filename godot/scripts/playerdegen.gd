@@ -89,6 +89,7 @@ const CLIMB_MESH_YAW_OFFSET: float = PI
 
 @onready var _anim_player: AnimationPlayer = $AnimationPlayer
 @onready var _collision_shape: CollisionShape3D = $CollisionShape3D
+@onready var _area_collision_shape: CollisionShape3D = get_node_or_null("Area3D/CollisionShape3D") as CollisionShape3D
 
 var _current_anim: StringName = &""
 var _warned_missing: Dictionary = {}
@@ -115,6 +116,10 @@ var _climb_normal: Vector3 = Vector3.ZERO
 var _climb_push_timer: float = 0.0
 var _climb_reattach_cooldown: float = 0.0
 
+var _collision_shapes: Array[CollisionShape3D] = []
+var _collision_shape_defaults: Array[Dictionary] = []
+var _collision_crouched: bool = false
+
 
 func _ready() -> void:
 	# Degen collides with the world but not the player (player mask is 1).
@@ -123,6 +128,7 @@ func _ready() -> void:
 	collision_mask = 1
 	floor_max_angle = deg_to_rad(floor_max_angle_degrees)
 	floor_snap_length = 0.35
+	_init_collision_shapes()
 	_lift_above_collision_bottom()
 	_play_animation(idle_animation)
 	if not ride_group.is_empty():
@@ -192,6 +198,7 @@ func _physics_process(delta: float) -> void:
 			global_rotation = dock_target.global_rotation
 			velocity = Vector3.ZERO
 			is_local = true
+			_apply_collision_crouch(true)
 			_update_animation()
 			_follow_rider(delta)
 			return
@@ -289,6 +296,7 @@ func _physics_process(delta: float) -> void:
 		if _slide_timer <= 0.0 or not is_on_floor():
 			_stop_slide()
 
+	_apply_collision_crouch((_is_sliding or _is_crouching or _docked_in_seat) and not _is_climbing)
 	move_and_slide()
 	_face_movement(delta, move_direction)
 	_follow_rider(delta)
@@ -298,6 +306,89 @@ func _physics_process(delta: float) -> void:
 ## If the scene was placed with its origin on the floor, the capsule may start
 ## buried because its centre sits below the origin. Lift the body so the capsule
 ## bottom is at the original origin, then let gravity settle it on the real floor.
+func _init_collision_shapes() -> void:
+	_collision_shapes.clear()
+	_collision_shape_defaults.clear()
+	_collision_crouched = false
+	for shape_node in [_collision_shape, _area_collision_shape]:
+		if shape_node == null or not is_instance_valid(shape_node):
+			continue
+		if shape_node.shape == null:
+			continue
+		# Duplicate so runtime resizing does not mutate a shared resource.
+		shape_node.shape = shape_node.shape.duplicate()
+		var entry := {
+			"node": shape_node,
+			"position": shape_node.position,
+			"shape": shape_node.shape,
+		}
+		var shape: Shape3D = shape_node.shape
+		if shape is CapsuleShape3D:
+			var capsule := shape as CapsuleShape3D
+			entry["type"] = "capsule"
+			entry["height"] = capsule.height
+			entry["radius"] = capsule.radius
+		elif shape is SphereShape3D:
+			var sphere := shape as SphereShape3D
+			entry["type"] = "sphere"
+			entry["radius"] = sphere.radius
+		elif shape is BoxShape3D:
+			var box := shape as BoxShape3D
+			entry["type"] = "box"
+			entry["size"] = box.size
+		else:
+			entry["type"] = "unknown"
+		_collision_shapes.append(shape_node)
+		_collision_shape_defaults.append(entry)
+
+
+func _apply_collision_crouch(active: bool) -> void:
+	if active == _collision_crouched:
+		return
+	_collision_crouched = active
+	for entry in _collision_shape_defaults:
+		var shape_node := entry.get("node") as CollisionShape3D
+		if shape_node == null or not is_instance_valid(shape_node):
+			continue
+		var shape: Shape3D = shape_node.shape
+		if shape == null:
+			continue
+		var base_pos: Vector3 = entry.get("position", shape_node.position)
+		var shape_type := String(entry.get("type", "unknown"))
+		if not active:
+			shape_node.position = base_pos
+			if shape_type == "capsule" and shape is CapsuleShape3D:
+				var capsule := shape as CapsuleShape3D
+				capsule.height = float(entry.get("height", capsule.height))
+				capsule.radius = float(entry.get("radius", capsule.radius))
+			elif shape_type == "sphere" and shape is SphereShape3D:
+				var sphere := shape as SphereShape3D
+				sphere.radius = float(entry.get("radius", sphere.radius))
+			elif shape_type == "box" and shape is BoxShape3D:
+				var box := shape as BoxShape3D
+				box.size = entry.get("size", box.size)
+			continue
+
+		# Halve the shape and shift it down so the bottom stays planted.
+		if shape_type == "capsule" and shape is CapsuleShape3D:
+			var capsule := shape as CapsuleShape3D
+			var height := float(entry.get("height", capsule.height))
+			var radius := float(entry.get("radius", capsule.radius))
+			capsule.height = height * 0.5
+			capsule.radius = radius * 0.5
+			shape_node.position = base_pos - Vector3(0.0, height * 0.25 + radius * 0.5, 0.0)
+		elif shape_type == "sphere" and shape is SphereShape3D:
+			var sphere := shape as SphereShape3D
+			var radius := float(entry.get("radius", sphere.radius))
+			sphere.radius = radius * 0.5
+			shape_node.position = base_pos - Vector3(0.0, radius * 0.5, 0.0)
+		elif shape_type == "box" and shape is BoxShape3D:
+			var box := shape as BoxShape3D
+			var size: Vector3 = entry.get("size", box.size)
+			box.size = size * 0.5
+			shape_node.position = base_pos - Vector3(0.0, size.y * 0.25, 0.0)
+
+
 func _lift_above_collision_bottom() -> void:
 	if _collision_shape == null or _collision_shape.shape == null:
 		return
@@ -546,6 +637,7 @@ func _physics_process_climb(delta: float, input_dir: Vector2, jump_now: bool) ->
 	velocity.z = horizontal.z
 	velocity.y = input_dir.y * CLIMB_SPEED
 
+	_apply_collision_crouch(false)
 	move_and_slide()
 	_face_climb_wall()
 
