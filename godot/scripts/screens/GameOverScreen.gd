@@ -454,7 +454,7 @@ func _build_action_buttons() -> void:
 	play_again.pressed.connect(_on_play_again_pressed)
 	_action_row.add_child(play_again)
 
-	var dashboard := _make_action_button("DASHBOARD", false)
+	var dashboard := _make_action_button("HOME" if OS.has_feature("web") else "DASHBOARD", false)
 	dashboard.pressed.connect(_on_dashboard_pressed)
 	_action_row.add_child(dashboard)
 
@@ -705,6 +705,9 @@ func _on_dashboard_pressed() -> void:
 	_cleanup_timers()
 
 	var game := get_node_or_null("/root/Game")
+	if game != null and game.has_method("return_to_dashboard"):
+		game.call("return_to_dashboard", DASHBOARD_SCENE_PATH)
+		return
 	var transition = game.get("transition_layer") if game != null else null
 	if transition != null and transition.has_method("change_scene"):
 		transition.call("change_scene", DASHBOARD_SCENE_PATH)

@@ -1,0 +1,154 @@
+[gd_scene format=3 uid="uid://c8n4wq2y7m6p1"]
+
+[ext_resource type="Script" path="res://scripts/screens/SettingsMenu.gd" id="1_settings"]
+[ext_resource type="FontFile" uid="uid://bqvrqx4a4joiu" path="res://assets/fonts/fortnite.otf" id="2_title"]
+[ext_resource type="FontFile" uid="uid://bkrsehe3e3foh" path="res://assets/fonts/font1.ttf" id="3_ui"]
+
+[sub_resource type="FontVariation" id="FV_button"]
+base_font = ExtResource("3_ui")
+variation_embolden = 0.6
+
+[sub_resource type="StyleBoxFlat" id="SB_button_dark"]
+content_margin_left = 24.0
+content_margin_top = 10.0
+content_margin_right = 24.0
+content_margin_bottom = 10.0
+bg_color = Color(1, 1, 1, 0.12)
+skew = Vector2(0.24, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 0.7)
+
+[node name="SettingsMenu" type="CanvasLayer"]
+script = ExtResource("1_settings")
+
+[node name="Dim" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.01, 0.06, 0.72)
+
+[node name="Panel" type="ColorRect" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -190.0
+offset_top = -210.0
+offset_right = 190.0
+offset_bottom = 210.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.43137255, 0.32941177, 1, 1)
+
+[node name="Box" type="VBoxContainer" parent="Panel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 26.0
+offset_top = 20.0
+offset_right = -26.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Panel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("2_title")
+theme_override_font_sizes/font_size = 32
+text = "SETTINGS"
+horizontal_alignment = 1
+
+[node name="MasterRow" type="VBoxContainer" parent="Panel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="MasterLabel" type="Label" parent="Panel/Box/MasterRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.85)
+theme_override_fonts/font = ExtResource("3_ui")
+theme_override_font_sizes/font_size = 16
+text = "Master volume"
+
+[node name="MasterSlider" type="HSlider" parent="Panel/Box/MasterRow"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 1.0
+value = 100.0
+
+[node name="MusicRow" type="VBoxContainer" parent="Panel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="MusicLabel" type="Label" parent="Panel/Box/MusicRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.85)
+theme_override_fonts/font = ExtResource("3_ui")
+theme_override_font_sizes/font_size = 16
+text = "Music volume"
+
+[node name="MusicSlider" type="HSlider" parent="Panel/Box/MusicRow"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 1.0
+value = 100.0
+
+[node name="SfxRow" type="VBoxContainer" parent="Panel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="SfxLabel" type="Label" parent="Panel/Box/SfxRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.85)
+theme_override_fonts/font = ExtResource("3_ui")
+theme_override_font_sizes/font_size = 16
+text = "Effects volume"
+
+[node name="SfxSlider" type="HSlider" parent="Panel/Box/SfxRow"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 1.0
+value = 100.0
+
+[node name="MuteButton" type="Button" parent="Panel/Box"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FV_button")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("SB_button_dark")
+theme_override_styles/pressed = SubResource("SB_button_dark")
+theme_override_styles/hover = SubResource("SB_button_dark")
+theme_override_styles/focus = SubResource("SB_button_dark")
+text = "Mute"
+
+[node name="Spacer" type="Control" parent="Panel/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="BackButton" type="Button" parent="Panel/Box"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FV_button")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("SB_button_dark")
+theme_override_styles/pressed = SubResource("SB_button_dark")
+theme_override_styles/hover = SubResource("SB_button_dark")
+theme_override_styles/focus = SubResource("SB_button_dark")
+text = "Back"

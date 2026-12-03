@@ -12,6 +12,7 @@
 [ext_resource type="PackedScene" uid="uid://ds74a1sw044u4" path="res://scenes/pickup.tscn" id="11_yad6j"]
 [ext_resource type="PackedScene" uid="uid://bj27lnrpsa1wt" path="res://scenes/busyland.tscn" id="12_dyhay"]
 [ext_resource type="PackedScene" uid="uid://cqgso836leaiu" path="res://scenes/pickup2.tscn" id="12_m1sns"]
+[ext_resource type="PackedScene" uid="uid://hmobprhsirsy" path="res://scenes/degen.tscn" id="13_dyhay"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_dyhay"]
 render_priority = 0
@@ -181,5 +182,8 @@ mesh = SubResource("CylinderMesh_rgcd7")
 surface_material_override/0 = SubResource("StandardMaterial3D_0gjkf")
 
 [node name="Level" parent="." unique_id=837639509 instance=ExtResource("12_dyhay")]
+
+[node name="CharacterBody3D" parent="." unique_id=1520854348 instance=ExtResource("13_dyhay")]
+transform = Transform3D(-87.62746, 0, -48.181187, 0, 99.999985, 0, 48.181187, 0, -87.62746, 8.99246, 1.9423733, -9.751971)
 
 [editable path="Bus"]

@@ -27,6 +27,7 @@ AuthManager="*res://auth/AuthManager.gd"
 FxWarmup="*res://autoload/FxWarmup.gd"
 DeviceOptimizer="*res://autoload/DeviceOptimizer.gd"
 Audio="*res://autoload/Audio.gd"
+GameSettings="*res://autoload/GameSettings.gd"
 
 [display]
 

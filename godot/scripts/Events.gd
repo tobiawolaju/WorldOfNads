@@ -100,6 +100,7 @@ var _countdown_last_seconds: int = -999
 var _disc_styles: Dictionary = {}
 var _local_player_id := ""
 var _navigated_to_gameover := false
+var _pause_menu: CanvasLayer = null
 ## Dedupe for visual replication events (fx/powerup). The same event can arrive
 ## over both the /events feed and the game socket; spawning it twice would create
 ## duplicate smoke clouds or restart a decoy timer.
@@ -144,6 +145,7 @@ func _ready() -> void:
 	_try_set_username_from_web_query()
 	_try_set_username_from_auth()
 	_resolve_room_query()
+	_setup_pause_menu()
 	tried_live = true
 	var err = ws.connect_to_url(ROOM_EVENTS_URL + _room_query)
 	if err != OK:
@@ -1167,3 +1169,27 @@ func _resolve_room_query() -> void:
 		match_id = ""
 	if match_id != "":
 		_room_query = "?room=%s" % match_id.uri_encode()
+
+
+func _setup_pause_menu() -> void:
+	var pause_scene: PackedScene = load("res://scenes/pause_menu.tscn") as PackedScene
+	if pause_scene == null:
+		push_error("HUD: could not load res://scenes/pause_menu.tscn")
+		return
+	_pause_menu = pause_scene.instantiate() as CanvasLayer
+	if _pause_menu == null:
+		push_error("HUD: pause menu scene did not instantiate as CanvasLayer")
+		return
+	add_child(_pause_menu)
+	# Pause icon in hud.tscn is the Button named "puse" at the Hud root.
+	var pause_button: Button = get_node_or_null("puse") as Button
+	if pause_button == null:
+		pause_button = find_child("puse", true, false) as Button
+	if pause_button != null and not pause_button.pressed.is_connected(_on_pause_pressed):
+		pause_button.pressed.connect(_on_pause_pressed)
+
+
+func _on_pause_pressed() -> void:
+	if _pause_menu != null and _pause_menu.has_method("open"):
+		_pause_menu.call("open")
+

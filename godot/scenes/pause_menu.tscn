@@ -1,0 +1,201 @@
+[gd_scene format=3 uid="uid://d2231ym3js42w"]
+
+[ext_resource type="Script" path="res://scripts/screens/PauseMenu.gd" id="1_pause"]
+[ext_resource type="FontFile" uid="uid://bqvrqx4a4joiu" path="res://assets/fonts/fortnite.otf" id="3_mpnb7"]
+[ext_resource type="FontFile" uid="uid://bkrsehe3e3foh" path="res://assets/fonts/font1.ttf" id="4_font1"]
+[ext_resource type="Shader" uid="uid://cvsro6e0qyqwk" path="res://scenes/glasshud.gdshader" id="5_glass"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_leftbg"]
+shader = ExtResource("5_glass")
+shader_parameter/brightness = 0.1
+shader_parameter/chromatic_shift_amount = 0.2
+shader_parameter/bend_amount = 0.4
+shader_parameter/blur_amount = 2.0
+shader_parameter/grain_amount = 0.05
+shader_parameter/curve_light_blend = 0.5
+shader_parameter/rim_light_blend = 0.8
+shader_parameter/shadow_color = Color(0, 0, 0, 1)
+
+[sub_resource type="FontVariation" id="FV_button"]
+base_font = ExtResource("4_font1")
+variation_embolden = 0.6
+
+[sub_resource type="StyleBoxFlat" id="SB_button"]
+content_margin_left = 24.0
+content_margin_top = 10.0
+content_margin_right = 24.0
+content_margin_bottom = 10.0
+bg_color = Color(1, 0.84313726, 0, 1)
+skew = Vector2(0.24, 0)
+
+[sub_resource type="StyleBoxFlat" id="SB_button_dark"]
+content_margin_left = 24.0
+content_margin_top = 10.0
+content_margin_right = 24.0
+content_margin_bottom = 10.0
+bg_color = Color(1, 1, 1, 0.12)
+skew = Vector2(0.24, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 0.7)
+
+[node name="PauseMenu" type="CanvasLayer"]
+script = ExtResource("1_pause")
+
+[node name="LeftBG" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_leftbg")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(1, 1, 1, 0.078431375)
+
+[node name="ColorBG2" type="ColorRect" parent="."]
+anchors_preset = -1
+anchor_left = 0.5
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -76.19495
+offset_top = -12.302445
+offset_right = -184.17105
+offset_bottom = 22.123474
+grow_horizontal = 2
+grow_vertical = 2
+rotation = 0.12217305
+mouse_filter = 2
+color = Color(0.34509805, 0.23137255, 0.83137256, 1)
+
+[node name="ColorBG" type="ColorRect" parent="."]
+anchors_preset = -1
+anchor_left = 0.5
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -80.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.43137255, 0.32941177, 1, 1)
+
+[node name="Result" type="VBoxContainer" parent="ColorBG"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 48.0
+offset_top = 48.0
+offset_right = -48.0
+offset_bottom = -48.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="BoxContainer" type="BoxContainer" parent="ColorBG/Result"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="ColorBG/Result/BoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 0.7294118)
+theme_override_fonts/font = ExtResource("3_mpnb7")
+theme_override_font_sizes/font_size = 34
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BoxContainer2" type="BoxContainer" parent="ColorBG/Result"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Subtitle" type="Label" parent="ColorBG/Result/BoxContainer2"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("3_mpnb7")
+theme_override_font_sizes/font_size = 72
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="BoxContainer4" type="BoxContainer" parent="ColorBG/Result"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Control" type="Control" parent="ColorBG/Result/BoxContainer4"]
+custom_minimum_size = Vector2(0, 214)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Actions" type="VBoxContainer" parent="ColorBG/Result/BoxContainer4/Control"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 44.0
+offset_right = -44.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="ResumeButton" type="Button" parent="ColorBG/Result/BoxContainer4/Control/Actions"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = SubResource("FV_button")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("SB_button")
+theme_override_styles/pressed = SubResource("SB_button")
+theme_override_styles/hover = SubResource("SB_button")
+theme_override_styles/focus = SubResource("SB_button")
+text = "Resume"
+
+[node name="SettingsButton" type="Button" parent="ColorBG/Result/BoxContainer4/Control/Actions"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FV_button")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("SB_button_dark")
+theme_override_styles/pressed = SubResource("SB_button_dark")
+theme_override_styles/hover = SubResource("SB_button_dark")
+theme_override_styles/focus = SubResource("SB_button_dark")
+text = "Settings"
+
+[node name="MuteButton" type="Button" parent="ColorBG/Result/BoxContainer4/Control/Actions"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FV_button")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("SB_button_dark")
+theme_override_styles/pressed = SubResource("SB_button_dark")
+theme_override_styles/hover = SubResource("SB_button_dark")
+theme_override_styles/focus = SubResource("SB_button_dark")
+text = "Mute"
+
+[node name="LeaveButton" type="Button" parent="ColorBG/Result/BoxContainer4/Control/Actions"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FV_button")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("SB_button_dark")
+theme_override_styles/pressed = SubResource("SB_button_dark")
+theme_override_styles/hover = SubResource("SB_button_dark")
+theme_override_styles/focus = SubResource("SB_button_dark")
+text = "Leave & Find Match"

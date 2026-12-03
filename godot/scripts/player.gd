@@ -976,10 +976,8 @@ func request_pickup() -> void:
 func _perform_pickup_request() -> void:
 	if not _is_movement_allowed():
 		return
-	# Riding a vehicle uses the same Action button: RIDE to climb in, EXIT to
-	# get out again. It is checked first so the caption always matches what the
-	# press does.
-	if _try_ride_vehicle():
+	# Normal rideables use Action; degen uses CHOG.
+	if _try_ride_vehicle(false):
 		return
 	# While the LEAP power-up is running, the Action (GRAB) button is the mega
 	# jump button — but only while grounded: mid-air presses are ignored so LEAP
@@ -1045,14 +1043,12 @@ func _input(event: InputEvent) -> void:
 				_dev_cheat_buffer = ""
 				_dev_cheat_unlocked = true
 
-	# --- CHOG REVEAL (Chog Genesis holders in a CHOG room only) ---
-
-	# The same `chog` action drives the hidden extras and the random power-up
-	# grant. Both are gated on a mainnet ownership verdict from the backend; a
-	# press outside a CHOG room, before a verdict, or by a non-holder does
-	# nothing (deny by default).
+	# --- CHOG / RIDE ---
+	# CHOG button is used to get on/off CHOG rideables (e.g. degen).
 	if event.is_action_pressed("chog"):
-		print("chog pressed")
+		if _try_ride_vehicle(true):
+			get_viewport().set_input_as_handled()
+			return
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -3130,8 +3126,9 @@ func set_server_slow_remaining_ms(ms: float) -> void:
 
 func get_action_context_caption() -> String:
 	if riding_vehicle != null and is_instance_valid(riding_vehicle):
-		return RIDE_EXIT_CAPTION
-	if _nearest_rideable() != null:
+		if not _is_chog_rideable(riding_vehicle):
+			return RIDE_EXIT_CAPTION
+	if _nearest_rideable(false) != null:
 		return RIDE_CAPTION
 	if has_climb_offer() and not has_pickable_in_range():
 		return "GRAB"
@@ -3159,6 +3156,15 @@ func enter_vehicle(vehicle: Node3D) -> void:
 		end_climb(_climb_surface, false)
 	if _is_sliding:
 		_stop_slide()
+	# Parked riders should sit still instead of freezing in whatever run/slide
+	# pose they had when they pressed RIDE.
+	_play_anim("idle")
+	current_animation = "idle"
+	# Degen parks the rider by setting the body yaw. The mesh keeps the player's
+	# last facing as a local rotation, so zero it to face degen's +Z.
+	if vehicle.has_method("get_ride_position"):
+		mesh.rotation.y = 0.0
+		_mesh_yaw_velocity = 0.0
 
 ## Called by the vehicle when the player gets out again.
 func exit_vehicle() -> void:
@@ -3169,29 +3175,46 @@ func exit_vehicle() -> void:
 	collision_mask = _ride_saved_mask
 	velocity = Vector3.ZERO
 	velocity_y = 0.0
+	# Degen rotates the rider body to follow the mount. player.gd assumes the
+	# body stays at yaw 0 and drives mesh.rotation.y as world yaw, so move any
+	# accumulated body yaw into the mesh to keep facing correct after dismount.
+	var body_yaw := global_rotation.y
+	if absf(body_yaw) > 0.0001:
+		var b := global_transform.basis.rotated(Vector3.UP, -body_yaw)
+		global_transform = Transform3D(b, global_position)
+		mesh.rotation.y += body_yaw
+		_mesh_yaw_velocity = 0.0
 
-## Handles the Action button while a vehicle is in reach: climb in, or get out.
-func _try_ride_vehicle() -> bool:
+## Handles ride on/off. chog_only=true means only CHOG rideables (e.g. degen).
+func _try_ride_vehicle(chog_only: bool = false) -> bool:
 	if riding_vehicle != null and is_instance_valid(riding_vehicle):
+		if _is_chog_rideable(riding_vehicle) != chog_only:
+			return false
 		if riding_vehicle.has_method("exit_ride"):
 			riding_vehicle.call("exit_ride")
 		else:
 			exit_vehicle()
 		return true
-	var vehicle := _nearest_rideable()
+	var vehicle := _nearest_rideable(chog_only)
 	if vehicle == null:
 		return false
 	if vehicle.has_method("ride") and bool(vehicle.call("ride", self)):
 		return true
 	return false
 
+
+func _is_chog_rideable(node: Node) -> bool:
+	return node != null and is_instance_valid(node) and node.has_method("is_chog_ride") and bool(node.call("is_chog_ride"))
+
 ## The closest rideable vehicle this player may climb into.
-func _nearest_rideable() -> Node3D:
+func _nearest_rideable(chog_only: bool = false) -> Node3D:
 	_refresh_rideables()
 	var best: Node3D = null
 	var best_dist: float = INF
 	for node in _rideables:
 		if not is_instance_valid(node) or node == self:
+			continue
+		if _is_chog_rideable(node) != chog_only:
 			continue
 		if not node.has_method("can_ride") or not bool(node.call("can_ride", self)):
 			continue
@@ -3216,6 +3239,10 @@ func _follow_ride_marker() -> void:
 	var vehicle := riding_vehicle
 	if vehicle == null or not is_instance_valid(vehicle):
 		exit_vehicle()
+		return
+	if vehicle.has_method("get_ride_position"):
+		var ride_position: Vector3 = vehicle.call("get_ride_position")
+		global_position = ride_position
 		return
 	if not vehicle.has_method("get_ride_marker"):
 		return
@@ -3601,6 +3628,9 @@ func _camera_base_target() -> Vector3:
 	# Riding a vehicle: orbit the vehicle, not the seat inside it. The pivot
 	# follows the van as it drives, so the camera keeps working normally.
 	if riding_vehicle != null and is_instance_valid(riding_vehicle):
+		if riding_vehicle.has_method("get_ride_camera_target"):
+			var ride_target: Vector3 = riding_vehicle.call("get_ride_camera_target")
+			return ride_target
 		return riding_vehicle.global_transform * ride_camera_pivot
 	var height: float = 1.5 + (bus_camera_height_offset if _is_riding_bus else 0.0)
 	return global_transform.origin + Vector3(0, height, 0)
@@ -3671,8 +3701,12 @@ func _update_camera_zoom(delta: float) -> void:
 		target_distance = bus_zoom
 	if riding_vehicle != null and is_instance_valid(riding_vehicle):
 		# Pull the camera back so the whole vehicle is in frame instead of the
-		# inside of its body.
-		target_distance = ride_camera_distance
+		# inside of its body. Vehicles may override the distance (degen wants a
+		# tighter shot than the van).
+		if riding_vehicle.has_method("get_ride_camera_distance"):
+			target_distance = float(riding_vehicle.call("get_ride_camera_distance"))
+		else:
+			target_distance = ride_camera_distance
 	var distance_result := _spring_float(camera_distance_current, _camera_distance_velocity, target_distance, camera_smoothness, delta)
 	camera_distance_current = distance_result[0]
 	_camera_distance_velocity = distance_result[1]

@@ -340,12 +340,14 @@ var _party_results_scroll: ScrollContainer = null
 var _party_search_timer: Timer = null
 var _party_invite_popup: Control = null
 var _party_invite_label: Label = null
+var _settings_menu: CanvasLayer = null
 
 
 func _ready() -> void:
 	owned_ids.assign(DEFAULT_OWNED_IDS)
 
 	_connect_chrome()
+	_setup_settings_menu()
 	_hide_scrollbars()
 	_seed_local_store()
 	# Start from the offline list (the always-playable training arena) so the dashboard
@@ -505,6 +507,31 @@ func _connect_chrome() -> void:
 		_mint_button.pressed.connect(_on_mint_pressed)
 	if _equip_button != null:
 		_equip_button.pressed.connect(_on_equip_pressed)
+
+	var settings_button := get_node_or_null("CanvasLayer/settings") as Button
+	if settings_button != null and not settings_button.pressed.is_connected(_on_settings_pressed):
+		settings_button.pressed.connect(_on_settings_pressed)
+
+
+func _setup_settings_menu() -> void:
+	if _settings_menu != null and is_instance_valid(_settings_menu):
+		return
+	var packed := load("res://scenes/settings_menu.tscn") as PackedScene
+	if packed == null:
+		push_error("Dashboard: could not load res://scenes/settings_menu.tscn")
+		return
+	_settings_menu = packed.instantiate() as CanvasLayer
+	if _settings_menu == null:
+		push_error("Dashboard: settings menu scene did not instantiate as CanvasLayer")
+		return
+	add_child(_settings_menu)
+
+
+func _on_settings_pressed() -> void:
+	if _settings_menu == null or not is_instance_valid(_settings_menu):
+		_setup_settings_menu()
+	if _settings_menu != null and is_instance_valid(_settings_menu) and _settings_menu.has_method("open"):
+		_settings_menu.call("open", true)
 
 
 func _on_tab_pressed(next_tab: String) -> void:

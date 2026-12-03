@@ -27,6 +27,7 @@
 [ext_resource type="Script" uid="uid://d1k1bq8agnlhw" path="res://scripts/ui/countdown_pulse.gd" id="17_countdown_pulse"]
 [ext_resource type="Texture2D" uid="uid://b1dshb0rdnrg1" path="res://assets/img/energy.png" id="21_gltyx"]
 [ext_resource type="Texture2D" uid="uid://ceofg5yk6faak" path="res://assets/img/gem.png" id="22_mgfyp"]
+[ext_resource type="Texture2D" uid="uid://pi4ka10phtys" path="res://assets/img/puse.png" id="28_ptr5m"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_q62xx"]
 shader = ExtResource("11_3swnk")
@@ -140,6 +141,11 @@ border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.29411766, 0, 0.69411767, 1)
 
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_ptr5m"]
+texture = ExtResource("28_ptr5m")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ptr5m"]
+
 [node name="Hud" type="Control" unique_id=861416889]
 layout_mode = 3
 anchors_preset = 15
@@ -202,7 +208,6 @@ scale = Vector2(0.4, 0.4)
 texture = ExtResource("9_qkknv")
 
 [node name="Button" type="Button" parent="Joystick/TouchJoyStick/JoyLock/JoyLock" unique_id=379869769]
-visible = false
 material = SubResource("ShaderMaterial_q62xx")
 custom_minimum_size = Vector2(130, 130)
 anchors_preset = 8
@@ -227,10 +232,9 @@ scale = Vector2(0.7, 0.7)
 texture = ExtResource("9_qkknv")
 script = ExtResource("9_mphia")
 auto_lock_forward_min_strength = 0.25
-auto_lock_north_distance_multiplier = 3.5
-disable_joystick_lock = true
+auto_lock_north_distance_multiplier = 2.7
 keep_locked_position_on_resize = false
-ignore_edge_margin = 120.0
+ignore_edge_margin = 60.0
 auto_hide_on_release = true
 joy_lock = NodePath("../JoyLock")
 
@@ -679,16 +683,13 @@ centered = false
 material = SubResource("ShaderMaterial_q62xx")
 custom_minimum_size = Vector2(80, 80)
 custom_maximum_size = Vector2(50, 50)
-anchors_preset = 3
-anchor_left = 1.0
+anchors_preset = 2
 anchor_top = 1.0
-anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -291.0
-offset_top = -71.0
-offset_right = -241.0
-offset_bottom = -21.0
-grow_horizontal = 0
+offset_left = 150.0
+offset_top = -200.0
+offset_right = 200.0
+offset_bottom = -150.0
 grow_vertical = 0
 mouse_filter = 2
 theme_override_constants/icon_max_width = 35
@@ -919,3 +920,16 @@ fade_out_delay = 1.15
 fade_out_duration = 0.35
 slide_duration = 0.22
 slide_offset = Vector2(0, 40)
+
+[node name="puse" type="Button" parent="." unique_id=2090856422]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -34.0
+offset_top = 11.0
+offset_right = -9.0
+offset_bottom = 36.0
+grow_horizontal = 0
+theme_override_styles/normal = SubResource("StyleBoxTexture_ptr5m")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_ptr5m")

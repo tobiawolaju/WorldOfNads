@@ -11,6 +11,7 @@
 [ext_resource type="Shader" uid="uid://bp8vjqk2w3r4t" path="res://assets/shaders/lobbybg_fade.gdshader" id="9_lobbyfade"]
 [ext_resource type="Texture2D" uid="uid://ct6moic2j0bbf" path="res://assets/img/logo.png" id="9_logo"]
 [ext_resource type="FontFile" uid="uid://bqvrqx4a4joiu" path="res://assets/fonts/fortnite.otf" id="9_q5rgi"]
+[ext_resource type="Texture2D" uid="uid://ce6yxeyi8vkl4" path="res://assets/img/setting.png" id="11_q5rgi"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_lobbyfade"]
 shader = ExtResource("9_lobbyfade")
@@ -157,6 +158,11 @@ border_width_top = 8
 border_width_right = 8
 border_width_bottom = 8
 border_color = Color(1, 1, 1, 0.19607843)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_ptr5m"]
+texture = ExtResource("11_q5rgi")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bdl2b"]
 
 [node name="Dshbord" type="Node3D" unique_id=1594789276]
 script = ExtResource("1_dshb")
@@ -843,6 +849,18 @@ theme_override_styles/hover = SubResource("SB_nav_cancel_hover")
 theme_override_styles/disabled = SubResource("SB_nav_cancel_disabled")
 theme_override_styles/focus = SubResource("SB_empty")
 text = "Logout"
+
+[node name="settings" type="Button" parent="CanvasLayer" unique_id=31253746]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -34.0
+offset_top = 11.0
+offset_right = -9.0
+offset_bottom = 36.0
+grow_horizontal = 0
+theme_override_styles/normal = SubResource("StyleBoxTexture_ptr5m")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_bdl2b")
 
 [node name="LobbyMusic" type="AudioStreamPlayer" parent="." unique_id=606170782]
 stream = ExtResource("8_lobbysong")
