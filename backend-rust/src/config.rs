@@ -1,6 +1,11 @@
 //! Simulation/network constants. These mirror `backend/index.js` exactly so the
 //! Rust room server produces byte-compatible frames.
 
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use serde::Deserialize;
+
 pub const PORT: u16 = 8080;
 
 pub const BROADCAST_RATE: u64 = 20;
@@ -132,6 +137,120 @@ pub const POWER_UP_IDS: [&str; 4] = ["p1", "p2", "p3", "p5"];
 /// weapon it spawns as (see LocalPickup2.SERVER_WEAPON_KINDS on the client).
 pub const WEAPON_IDS: [&str; 5] = ["w1", "w2", "w3", "w4", "w5"];
 
+/// Maximum copies of one pickup id the spawn config may request. Keeps a typo in
+/// `spawns.json` from flooding the arena (and the replication payload).
+pub const MAX_ITEM_COPIES: usize = 32;
+
+/// The editable pickup-spawn config. `pickups` maps a base server id (p1..p5,
+/// w1..w5) to the number of copies to spawn. The chicken is intentionally not
+/// represented: it is the objective item and always spawns exactly once.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpawnConfig {
+    #[serde(default)]
+    pub pickups: BTreeMap<String, usize>,
+}
+
+impl Default for SpawnConfig {
+    fn default() -> Self {
+        let mut pickups = BTreeMap::new();
+        for id in POWER_UP_IDS {
+            pickups.insert(id.to_string(), 1);
+        }
+        for id in WEAPON_IDS {
+            pickups.insert(id.to_string(), 1);
+        }
+        Self { pickups }
+    }
+}
+
+/// Loaded once per process. Edit `config/spawns.json` (or point
+/// `SPAWN_CONFIG_PATH` at another file) and restart the server to apply changes.
+pub fn spawn_config() -> SpawnConfig {
+    static CONFIG: OnceLock<SpawnConfig> = OnceLock::new();
+    CONFIG.get_or_init(load_spawn_config).clone()
+}
+
+fn load_spawn_config() -> SpawnConfig {
+    let explicit = std::env::var("SPAWN_CONFIG_PATH").ok().filter(|v| !v.trim().is_empty());
+    let mut candidates: Vec<String> = Vec::new();
+    if let Some(path) = explicit {
+        candidates.push(path);
+    }
+    candidates.push("config/spawns.json".to_string());
+    candidates.push("backend-rust/config/spawns.json".to_string());
+
+    for path in candidates {
+        match std::fs::read_to_string(&path) {
+            Ok(raw) => match serde_json::from_str::<SpawnConfig>(&raw) {
+                Ok(config) => {
+                    let config = sanitize_spawn_config(config);
+                    tracing::info!(
+                        "spawns: loaded {} pickup entries from {}",
+                        config.pickups.len(),
+                        path
+                    );
+                    return config;
+                }
+                Err(err) => {
+                    tracing::warn!("spawns: could not parse {}: {}", path, err);
+                }
+            },
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => tracing::warn!("spawns: could not read {}: {}", path, err),
+        }
+    }
+
+    tracing::warn!(
+        "spawns: config file not found; using one copy of every power-up and weapon"
+    );
+    SpawnConfig::default()
+}
+
+fn sanitize_spawn_config(config: SpawnConfig) -> SpawnConfig {
+    let mut clean = BTreeMap::new();
+    for (raw_id, count) in config.pickups {
+        let base = base_item_id(raw_id.trim()).to_string();
+        if base == "Chicken" {
+            tracing::warn!("spawns: ignoring Chicken; it always spawns once");
+            continue;
+        }
+        if !is_power_up_id(&base) && !is_weapon_id(&base) {
+            tracing::warn!("spawns: ignoring unknown pickup id {:?}", raw_id);
+            continue;
+        }
+        let count = count.min(MAX_ITEM_COPIES);
+        if count == 0 {
+            clean.remove(&base);
+        } else {
+            clean.insert(base, count);
+        }
+    }
+    SpawnConfig { pickups: clean }
+}
+
+/// Strip the instance suffix from a spawn id (`w1#2` -> `w1`). The first copy of
+/// an id has no suffix, so existing clients and save data keep the same names.
+pub fn base_item_id(item_id: &str) -> &str {
+    item_id.split_once('#').map(|(base, _)| base).unwrap_or(item_id)
+}
+
+/// The wire id for the `copy`-th instance of a base pickup (`copy` is 0-based).
+pub fn item_instance_id(base: &str, copy: usize) -> String {
+    if copy == 0 {
+        base.to_string()
+    } else {
+        format!("{}#{}", base, copy + 1)
+    }
+}
+
+pub fn is_power_up_id(item_id: &str) -> bool {
+    POWER_UP_IDS.iter().any(|id| *id == item_id)
+}
+
+pub fn is_weapon_id(item_id: &str) -> bool {
+    WEAPON_IDS.iter().any(|id| *id == item_id)
+}
+
 /// Capacity of the room, mirroring Node's `currentMaxPlayers`.
 ///
 /// `None` means unlimited, which is Node's default (`let currentMaxPlayers = null`).
@@ -209,4 +328,49 @@ pub fn strict_rooms() -> bool {
     std::env::var("STRICT_ROOMS")
         .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_spawn_config_has_one_of_each_pickup() {
+        let config = SpawnConfig::default();
+        for id in POWER_UP_IDS.iter().chain(WEAPON_IDS.iter()) {
+            assert_eq!(config.pickups.get(*id).copied(), Some(1), "{id}");
+        }
+        assert!(!config.pickups.contains_key("Chicken"));
+    }
+
+    #[test]
+    fn instance_ids_keep_the_first_copy_compatible() {
+        assert_eq!(item_instance_id("w1", 0), "w1");
+        assert_eq!(item_instance_id("w1", 1), "w1#2");
+        assert_eq!(base_item_id("w1"), "w1");
+        assert_eq!(base_item_id("w1#2"), "w1");
+        assert_eq!(base_item_id("p5#12"), "p5");
+    }
+
+    #[test]
+    fn spawn_config_ignores_chicken_and_unknown_ids() {
+        let mut pickups = BTreeMap::new();
+        pickups.insert("w1".to_string(), 3);
+        pickups.insert("p2".to_string(), 0);
+        pickups.insert("Chicken".to_string(), 5);
+        pickups.insert("nope".to_string(), 2);
+        let config = sanitize_spawn_config(SpawnConfig { pickups });
+        assert_eq!(config.pickups.get("w1").copied(), Some(3));
+        assert!(!config.pickups.contains_key("p2"));
+        assert!(!config.pickups.contains_key("Chicken"));
+        assert!(!config.pickups.contains_key("nope"));
+    }
+
+    #[test]
+    fn spawn_config_clamps_runaway_counts() {
+        let mut pickups = BTreeMap::new();
+        pickups.insert("w2".to_string(), MAX_ITEM_COPIES + 100);
+        let config = sanitize_spawn_config(SpawnConfig { pickups });
+        assert_eq!(config.pickups.get("w2").copied(), Some(MAX_ITEM_COPIES));
+    }
 }

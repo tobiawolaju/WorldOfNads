@@ -35,7 +35,7 @@ window/size/viewport_width=500
 window/size/viewport_height=500
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=4
+window/handheld/orientation=6
 window/vsync/vsync_mode=0
 
 [importer_defaults]

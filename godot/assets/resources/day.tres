@@ -13,6 +13,7 @@ background_mode = 2
 sky = SubResource("Sky_q60fs")
 sky_rotation = Vector3(-0.12217305, 0, 1.5707964)
 ambient_light_source = 3
+ambient_light_color = Color(0, 0, 1, 1)
 ambient_light_energy = 16.0
 reflected_light_source = 2
 glow_intensity = 0.4

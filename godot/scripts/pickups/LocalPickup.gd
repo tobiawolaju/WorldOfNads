@@ -55,6 +55,24 @@ const POWER_UP_COLORS := {
 	PowerUpMode.CHICKEN: Color(0.98, 0.8, 0.3), # gold
 }
 
+## The server-tracked power-up ids and the mode each one spawns as. Mirrors the
+## server's POWER_UP_IDS. Extra copies use `p1#2`, `p1#3`, ... and resolve by the
+## base id before the `#`, so every copy shows the same power-up.
+const SERVER_POWER_UP_MODES := {
+	"p1": PowerUpMode.SPEED_BURST,
+	"p2": PowerUpMode.TWIN,
+	"p3": PowerUpMode.SMOKE_GRENADE,
+	"p5": PowerUpMode.MEGA_LEAP,
+}
+
+## Strip the instance suffix from a server id (`p1#2` -> `p1`).
+static func base_server_item_id(item_id: String) -> String:
+	return item_id.get_slice("#", 0)
+
+## The power-up mode a server id spawns as, or NONE for an unknown id.
+static func mode_for_server_id(item_id: String) -> int:
+	return int(SERVER_POWER_UP_MODES.get(base_server_item_id(item_id), PowerUpMode.NONE))
+
 ## Mesh tint while the chicken is being carried. It returns to white on release.
 const HELD_CHICKEN_TINT := Color(1.0, 0.9, 0.1)
 
@@ -83,13 +101,14 @@ func is_objective_item() -> bool:
 
 # The item id the server tracks this pickup under. Objective items report their
 # dedicated ids; the power-ups report their node name (p1, p2, p3, p5 -- p4 is
-# retired along with the removed HOOK power-up). Returns "" for any pickup the
-# server does not know about, so unsynced items stay silent.
+# retired along with the removed HOOK power-up). Extra copies carry a `#N`
+# suffix, so the base id before the `#` is what identifies the family. Returns ""
+# for any pickup the server does not know about, so unsynced items stay silent.
 func server_item_id() -> String:
 	if is_objective_item():
 		return objective_item_id()
 	var pickup_name := String(name)
-	if pickup_name in ["p1", "p2", "p3", "p5"]:
+	if SERVER_POWER_UP_MODES.has(base_server_item_id(pickup_name)):
 		return pickup_name
 	return ""
 

@@ -105,6 +105,31 @@ out; switch `plan:` to `starter` if that gets annoying.
 Constants mirror `backend/index.js` and live in `src/config.rs`. The listen port
 honors `$PORT` (Render/PaaS convention) and otherwise defaults to 8080.
 
+Pickup spawn counts are editable in `config/spawns.json`. The `pickups` map uses
+the base server ids (`p1`..`p5`, `w1`..`w5`) and a count:
+
+```json
+{
+  "pickups": {
+    "p1": 1,
+    "p2": 1,
+    "p3": 1,
+    "p5": 1,
+    "w1": 1,
+    "w2": 1,
+    "w3": 1,
+    "w4": 1,
+    "w5": 1
+  }
+}
+```
+
+Set a value to `0` to disable that pickup, or to `2+` to spawn extra copies. The
+chicken is intentionally not configurable and always spawns exactly once. The
+Docker image copies `config/` into `/app/config`; set `SPAWN_CONFIG_PATH` to use a
+different file (for example a mounted volume). The server reads the file once at
+startup, so restart/redeploy after editing.
+
 Two env vars tie this service to the control plane, and each must hold the **same
 value on both services**:
 

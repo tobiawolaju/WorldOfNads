@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://djo0xa8uulbk8"
-path="res://.godot/imported/Sword And Shield Crouch Block Idle.fbx-0d097e06a23a573112baa3cc437963dc.scn"
+uid="uid://d2wbhubficxwi"
+path="res://.godot/imported/degen2.fbx-2d6b58a4910d6d1c6d747d6c1acb10a1.scn"
 
 [deps]
 
-source_file="res://assets/models/props/f/Sword And Shield Crouch Block Idle.fbx"
-dest_files=["res://.godot/imported/Sword And Shield Crouch Block Idle.fbx-0d097e06a23a573112baa3cc437963dc.scn"]
+source_file="res://assets/models/props/f/degen2.fbx"
+dest_files=["res://.godot/imported/degen2.fbx-2d6b58a4910d6d1c6d747d6c1acb10a1.scn"]
 
 [params]
 

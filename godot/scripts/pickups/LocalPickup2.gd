@@ -79,6 +79,17 @@ const SERVER_WEAPON_KINDS := {
 	"w5": WeaponKind.RPG,
 }
 
+## Strip the instance suffix from a server id (`w1#2` -> `w1`).
+static func base_server_item_id(item_id: String) -> String:
+	return item_id.get_slice("#", 0)
+
+## The server base id for a weapon kind (`SWORD` -> `w1`), or "" for NONE.
+static func server_id_for_kind(kind: int) -> String:
+	for item_id in SERVER_WEAPON_KINDS:
+		if int(SERVER_WEAPON_KINDS[item_id]) == kind:
+			return String(item_id)
+	return ""
+
 ## How many Action presses a weapon lasts: one magazine per gun. Melee is a short
 ## burst pick-up, so the sword and knife are a couple of swings rather than a
 ## replacement loadout. `uses` still overrides any of these on a single instance.
@@ -223,14 +234,15 @@ func is_weapon_pickup() -> bool:
 ## name is the id.
 func server_item_id() -> String:
 	var pickup_name := String(name)
-	if SERVER_WEAPON_KINDS.has(pickup_name):
+	if SERVER_WEAPON_KINDS.has(base_server_item_id(pickup_name)):
 		return pickup_name
 	return ""
 
 
-## The weapon kind a server id spawns as, or NONE for an unknown id.
+## The weapon kind a server id spawns as, or NONE for an unknown id. Extra copies
+## (`w1#2`, ...) resolve by their base id.
 static func kind_for_server_id(item_id: String) -> int:
-	return int(SERVER_WEAPON_KINDS.get(item_id, WeaponKind.NONE))
+	return int(SERVER_WEAPON_KINDS.get(base_server_item_id(item_id), WeaponKind.NONE))
 
 
 ## Tells the server this weapon was just grabbed (holding) or released. Only the

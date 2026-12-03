@@ -3382,13 +3382,13 @@ wheel_radius = 0.34
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.373518, 1.3171413, 1.0706998)
 
 [node name="ride2" type="Marker3D" parent="." unique_id=1074514941]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.012359619, 2.1300232, -0.407651)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.27844846, 2.1300232, -0.3327077)
 
 [node name="exit" type="Marker3D" parent="." unique_id=1617149601]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.3749255, 1.684823, -0.100479245)
 
 [node name="exit2" type="Marker3D" parent="." unique_id=172660453]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4246761, 1.684823, -0.100479245)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6396455, 1.684823, -0.100479245)
 
 [node name="visulwheels" type="Node3D" parent="." unique_id=1975164458]
 

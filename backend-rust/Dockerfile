@@ -16,7 +16,9 @@ RUN touch src/main.rs && cargo build --release
 
 FROM debian:bookworm-slim AS runtime
 RUN useradd --create-home --uid 10001 app
+WORKDIR /app
 COPY --from=builder /app/target/release/room-server /usr/local/bin/room-server
+COPY config ./config
 USER app
 ENV RUST_LOG=room_server=info
 EXPOSE 8080

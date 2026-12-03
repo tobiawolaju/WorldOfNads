@@ -122,6 +122,9 @@ const POWER_UP_ITEM_IDS: Array[String] = ["p1", "p2", "p3", "p5"]
 ## (see LocalPickup2.SERVER_WEAPON_KINDS), so the server only has to send a spot
 ## and a holder; every client builds the right model from the id.
 const WEAPON_ITEM_IDS: Array[String] = ["w1", "w2", "w3", "w4", "w5"]
+## Scene used to build extra power-up copies (`p1#2`, ...). The authored p1/p2/p3/p5
+## nodes remain the first copy of each family.
+const POWER_UP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 ## How far (on the HORIZONTAL plane) a server item spot must move before the local
 ## copy is re-seated. The server's y is a flat placeholder below the terrain, so
 ## once physics has dropped an item onto the ground its y no longer matches the
@@ -1365,10 +1368,16 @@ func _is_objective_item_id(item_id: String) -> bool:
 	return item_id == "Chicken"
 
 
+## Extra copies carry a `#N` suffix (`w1#2`), so look at the family base id.
+func _base_item_id(item_id: String) -> String:
+	return item_id.get_slice("#", 0)
+
+
 func _is_known_item_id(item_id: String) -> bool:
+	var base := _base_item_id(item_id)
 	return _is_objective_item_id(item_id) \
-		or POWER_UP_ITEM_IDS.has(item_id) \
-		or WEAPON_ITEM_IDS.has(item_id)
+		or POWER_UP_ITEM_IDS.has(base) \
+		or WEAPON_ITEM_IDS.has(base)
 
 
 # Resolves (and caches) the world node for an item id. Only the local scene's own
@@ -1424,12 +1433,40 @@ func _ensure_weapon_node(item_id: String) -> Node3D:
 	return weapon
 
 
+# Makes sure a local copy of a server-spawned power-up exists. The first copy of
+# each family is the authored p1/p2/p3/p5 node; extra copies (`p1#2`, ...) are
+# instantiated from pickup.tscn and given the same power_up_mode as their base id.
+func _ensure_power_up_node(item_id: String) -> Node3D:
+	var existing := _get_item_node(item_id)
+	if existing != null:
+		return existing
+	var base := _base_item_id(item_id)
+	if not POWER_UP_ITEM_IDS.has(base):
+		return null
+	var mode := LocalPickup.mode_for_server_id(base)
+	if mode == LocalPickup.PowerUpMode.NONE:
+		return null
+	var pickup := POWER_UP_SCENE.instantiate() as Node3D
+	if pickup == null:
+		return null
+	pickup.set("power_up_mode", mode)
+	var parent := get_parent()
+	if parent == null:
+		pickup.queue_free()
+		return null
+	pickup.name = item_id
+	pickup.visible = false
+	parent.add_child(pickup)
+	item_nodes[item_id] = pickup
+	return pickup
+
+
 # A hand-placed weapon of this kind that no server id has claimed yet.
 func _adopt_weapon_of_kind(kind: int) -> Node3D:
 	for node in get_tree().get_nodes_in_group(LocalPickup2.GROUP):
 		if not (node is Node3D) or not is_instance_valid(node):
 			continue
-		if WEAPON_ITEM_IDS.has(String(node.name)):
+		if WEAPON_ITEM_IDS.has(_base_item_id(String(node.name))):
 			continue
 		if int(node.get("weapon_kind")) == kind:
 			return node
@@ -1475,12 +1512,14 @@ func _set_item_server_state(item_id: String, held: bool, holder: String, server_
 func _update_item_states(items_state, quantized := true) -> void:
 	if typeof(items_state) != TYPE_ARRAY:
 		return
+	var present_ids := {}
 	for entry in items_state:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var item_id := str(entry.get("i", entry.get("id", "")))
 		if item_id == "":
 			continue
+		present_ids[item_id] = true
 		var held := int(entry.get("h", entry.get("isHeld", 0))) != 0
 		var holder := str(entry.get("o", entry.get("holderId", "")))
 		var pos := Vector3(
@@ -1488,11 +1527,53 @@ func _update_item_states(items_state, quantized := true) -> void:
 			_decode_pos(entry, "y", quantized),
 			_decode_pos(entry, "z", quantized)
 		)
-		# Weapons are spawned by the server, so the local copy may not exist yet:
-		# build (or adopt) it before the first spot/hold is applied.
-		if WEAPON_ITEM_IDS.has(item_id) and _ensure_weapon_node(item_id) == null:
+		# Server-spawned items may not have a local node yet: build (or adopt) it
+		# before the first spot/hold is applied. The first copy reuses the authored
+		# node; extra copies get their own `#N` node.
+		var base := _base_item_id(item_id)
+		if WEAPON_ITEM_IDS.has(base) and _ensure_weapon_node(item_id) == null:
+			continue
+		if POWER_UP_ITEM_IDS.has(base) and _ensure_power_up_node(item_id) == null:
 			continue
 		_set_item_server_state(item_id, held, holder, pos, true)
+	# Counts can be set to 0 in the backend spawn config. Hide authored/local
+	# copies that the server no longer lists so they cannot be grabbed as ghosts.
+	_hide_unconfigured_item_nodes(present_ids)
+
+
+# Hides known power-up/weapon nodes the server did not include in this snapshot.
+# This only runs when a snapshot contains an `items` array (the server's source of
+# truth). Dynamic `#N` copies are freed; authored first copies are hidden and
+# marked as not awaiting a spawn, so a count of 0 removes them from the arena.
+func _hide_unconfigured_item_nodes(present_ids: Dictionary) -> void:
+	for node in get_tree().get_nodes_in_group(LocalPickup.GROUP):
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		var item_id := String(node.name)
+		if present_ids.has(item_id):
+			continue
+		var base := _base_item_id(item_id)
+		var is_server_item := POWER_UP_ITEM_IDS.has(base) or WEAPON_ITEM_IDS.has(base)
+		if not is_server_item:
+			continue
+		if _is_objective_item_id(item_id):
+			continue
+		item_is_held[item_id] = false
+		item_holder[item_id] = ""
+		if node.has_method("set_remote_held"):
+			node.call("set_remote_held", false)
+		node.visible = false
+		if node is RigidBody3D:
+			(node as RigidBody3D).freeze = true
+		if item_id.contains("#"):
+			if item_local_held == item_id:
+				_release_local_item_hold(item_id)
+			item_nodes.erase(item_id)
+			node.remove_from_group(LocalPickup.GROUP)
+			node.queue_free()
+		else:
+			if node.get("_awaiting_server_spawn") != null:
+				node.set("_awaiting_server_spawn", true)
 
 
 func _apply_item_spawn(item_id: String, pos: Vector3, force := false) -> void:
@@ -1544,7 +1625,7 @@ func _update_item_hold_visuals() -> void:
 			continue
 		var is_objective := _is_objective_item_id(item_id)
 		var pnode := _get_player_node_by_id(holder)
-		if WEAPON_ITEM_IDS.has(item_id):
+		if WEAPON_ITEM_IDS.has(_base_item_id(item_id)):
 			# The ground model is hidden while carried and the HOLDER shows the hand
 			# mesh instead, so everyone sees who is armed with what. Remote player
 			# copies are plain skin.tscn instances, so the mesh toggles the same way

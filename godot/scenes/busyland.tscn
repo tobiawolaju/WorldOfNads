@@ -9,8 +9,6 @@
 [ext_resource type="Texture2D" uid="uid://q0n1sm00atqq" path="res://assets/img/map/ground2.jpg" id="8_k3pvx"]
 [ext_resource type="Material" uid="uid://cmaqetwybrgcn" path="res://resources/waterbody.tres" id="9_k3pvx"]
 [ext_resource type="Script" uid="uid://d4e6jq6lwbeoo" path="res://scripts/environment/ClimbableSurface.gd" id="26_dhman"]
-[ext_resource type="PackedScene" uid="uid://cl04rrl1kgkny" path="res://assets/models/props/low_poly_barrel_21.glb" id="50_yxgly"]
-[ext_resource type="PackedScene" uid="uid://cftilamupgbux" path="res://scenes/props/monster.tscn" id="61_hr4j4"]
 [ext_resource type="Script" uid="uid://br6pnv5y40hfq" path="res://scenes/bee.gd" id="62_8q587"]
 [ext_resource type="PackedScene" uid="uid://b455bcav0ersh" path="res://scenes/props/van.tscn" id="64_kdlkc"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_1nemc.res" id="bz_mesh_ArrayMesh_1nemc"]
@@ -18,18 +16,14 @@
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_3s6s1.res" id="bz_mesh_ArrayMesh_3s6s1"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_3sufo.res" id="bz_mesh_ArrayMesh_3sufo"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_4v812.res" id="bz_mesh_ArrayMesh_4v812"]
-[ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_5ahas.res" id="bz_mesh_ArrayMesh_5ahas"]
-[ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_6hn8e.res" id="bz_mesh_ArrayMesh_6hn8e"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_6xlxc.res" id="bz_mesh_ArrayMesh_6xlxc"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_7h7dh.res" id="bz_mesh_ArrayMesh_7h7dh"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_8q587.res" id="bz_mesh_ArrayMesh_8q587"]
-[ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_36jf5.res" id="bz_mesh_ArrayMesh_36jf5"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_57s3o.res" id="bz_mesh_ArrayMesh_57s3o"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_47080.res" id="bz_mesh_ArrayMesh_47080"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_agao7.res" id="bz_mesh_ArrayMesh_agao7"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_chtws.res" id="bz_mesh_ArrayMesh_chtws"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_ciymv.res" id="bz_mesh_ArrayMesh_ciymv"]
-[ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_ds5tn.res" id="bz_mesh_ArrayMesh_ds5tn"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_e4jte.res" id="bz_mesh_ArrayMesh_e4jte"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_el3ub.res" id="bz_mesh_ArrayMesh_el3ub"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_faukr.res" id="bz_mesh_ArrayMesh_faukr"]
@@ -61,7 +55,6 @@
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_ymsh1.res" id="bz_mesh_ArrayMesh_ymsh1"]
 [ext_resource type="ArrayMesh" path="res://scenes/busyland/res/ArrayMesh_yy3w1.res" id="bz_mesh_ArrayMesh_yy3w1"]
 [ext_resource type="Shape3D" path="res://scenes/busyland/res/ConcavePolygonShape3D_1cm27.res" id="bz_shape_ConcavePolygonShape3D_1cm27"]
-[ext_resource type="Shape3D" path="res://scenes/busyland/res/ConcavePolygonShape3D_3afmc.res" id="bz_shape_ConcavePolygonShape3D_3afmc"]
 [ext_resource type="Shape3D" path="res://scenes/busyland/res/ConcavePolygonShape3D_7ct7q.res" id="bz_shape_ConcavePolygonShape3D_7ct7q"]
 [ext_resource type="Shape3D" path="res://scenes/busyland/res/ConcavePolygonShape3D_7jga5.res" id="bz_shape_ConcavePolygonShape3D_7jga5"]
 [ext_resource type="Shape3D" path="res://scenes/busyland/res/ConcavePolygonShape3D_8n5pt.res" id="bz_shape_ConcavePolygonShape3D_8n5pt"]
@@ -146,9 +139,6 @@ metadata/_gltf_primary_texture_coord = 0
 [sub_resource type="PlaneMesh" id="PlaneMesh_et18r"]
 size = Vector2(1030, 470)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_hr4j4"]
-size = Vector3(27.726563, 20, 16.022217)
-
 [sub_resource type="BoxShape3D" id="BoxShape3D_8q587"]
 size = Vector3(0.40124512, 0.15386963, 13.336548)
 
@@ -168,10 +158,6 @@ size = Vector3(2.734674, 0.5899353, 1.3252254)
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_dyhay"]
 radius = 0.2759961
-
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_dyhay"]
-radius = 0.2758789
-height = 0.9998169
 
 [sub_resource type="Animation" id="Animation_d62q3"]
 resource_name = "Animation"
@@ -542,23 +528,6 @@ mesh = ExtResource("bz_mesh_ArrayMesh_qdnof")
 transform = Transform3D(1, 9.313226e-10, 0, -9.313226e-10, 1, -2.4286129e-15, -8.881784e-16, -6.0021432e-15, 1, 13.559578, -0.06717014, 0)
 shape = ExtResource("bz_shape_ConcavePolygonShape3D_j3iog")
 
-[node name="430x210x270_3" type="Node3D" parent="boxes" unique_id=1917950970]
-transform = Transform3D(-0.7482518, 0.6634153, 8.920337e-08, 2.9906357e-08, 1.681916e-07, -1, -0.6634153, -0.7482518, -1.4568997e-07, 464.82703, -44.667652, -255.50073)
-
-[node name="430x210x270_3_Cardboard_Box_Mat_0" type="MeshInstance3D" parent="boxes/430x210x270_3" unique_id=319506667]
-transform = Transform3D(0.9999993, 0, 0, 0, 1.0000004, 7.1054274e-15, 2.1316282e-14, 0, 0.9999994, -18.875935, 26.111038, -82.13003)
-cast_shadow = 0
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_6hn8e")
-
-[node name="StaticBody3D" type="StaticBody3D" parent="boxes/430x210x270_3/430x210x270_3_Cardboard_Box_Mat_0" unique_id=612671571]
-transform = Transform3D(0.99651194, -0.039256454, -0.07364877, 0.01228562, 0.9418494, -0.3358094, 0.08254892, 0.33373296, 0.93904656, 106.59964, 41.09938, 52.329575)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="boxes/430x210x270_3/430x210x270_3_Cardboard_Box_Mat_0/StaticBody3D" unique_id=502519615]
-transform = Transform3D(0.9965107, 0.012284607, 0.08254871, -0.039257467, 0.9418503, 0.33373308, -0.073648505, -0.33580935, 0.93904597, -111.052315, -51.98874, -27.487411)
-shape = ExtResource("bz_shape_ConcavePolygonShape3D_3afmc")
-
 [node name="290x290x400_2" type="Node3D" parent="boxes" unique_id=373468375]
 transform = Transform3D(-0.8660255, 6.123237e-17, 0.5, 1.0605765e-16, 1, 6.1232336e-17, -0.5, 1.0605759e-16, -0.8660255, 175.27264, 14.499994, -92.93675)
 
@@ -575,23 +544,6 @@ transform = Transform3D(1, 3.3087225e-24, 2.9802322e-08, 0, 1, -1.323489e-23, -2
 [node name="CollisionShape3D" type="CollisionShape3D" parent="boxes/290x290x400_2/290x290x400_2_Cardboard_Box_Mat_0/StaticBody3D" unique_id=221033378]
 transform = Transform3D(1, -1.8197973e-23, 2.9802322e-08, -1.6543612e-24, 1, 1.6543612e-23, -2.9802322e-08, 1.9852335e-23, 1, -45.19905, 25.935505, -44.753464)
 shape = ExtResource("bz_shape_ConcavePolygonShape3D_kfr67")
-
-[node name="290x170x190_3" type="Node3D" parent="boxes" unique_id=1971031727]
-transform = Transform3D(0.78585756, -0.6184087, -8.067026e-09, -2.7582434e-08, -2.2006185e-08, -1, 0.6184087, 0.78585756, -3.435091e-08, 149.97299, 97.497894, -36.71296)
-
-[node name="290x170x190_3_Cardboard_Box_Mat_0" type="MeshInstance3D" parent="boxes/290x170x190_3" unique_id=171295568]
-transform = Transform3D(1, 0, 4.2188475e-15, 0, 1, 3.8857806e-15, 1.831868e-15, 9.325873e-15, 1, 51.50214, 23.433449, -55.171417)
-cast_shadow = 0
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_ds5tn")
-
-[node name="StaticBody3D" type="StaticBody3D" parent="boxes/290x170x190_3/290x170x190_3_Cardboard_Box_Mat_0" unique_id=1188248915]
-transform = Transform3D(1, 0, 1.0547119e-15, 0, 1, 1.5543122e-15, 1.110223e-16, 2.1094237e-15, 1, 0, 0, 0)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="boxes/290x170x190_3/290x170x190_3_Cardboard_Box_Mat_0/StaticBody3D" unique_id=1109451948]
-transform = Transform3D(1, -2.9802322e-08, -3.0925262e-13, 2.9802322e-08, 1, -1.5776269e-13, -2.3092639e-14, -3.9157566e-13, 0.99998957, 0.029052734, 0, -0.15734863)
-shape = SubResource("BoxShape3D_hr4j4")
 
 [node name="290x290x290_2" type="Node3D" parent="boxes" unique_id=648686850]
 transform = Transform3D(0.9099625, 0.41469356, -4.373447e-08, -2.3301993e-08, -5.433078e-08, -1, -0.41469356, 0.9099625, -3.9775674e-08, 287.66693, 11.381596, 844.94855)
@@ -678,9 +630,6 @@ trigger_padding = 0.5
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 1.7763568e-15, 1, 0.011284828, 0.35957503, 7.572941)
 shape = SubResource("BoxShape3D_8q587")
 
-[node name="Sketchfab_Scene3" parent="." unique_id=726871586 instance=ExtResource("50_yxgly")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -27.80347, 1.0856366, -26.168709)
-
 [node name="palete" type="RigidBody3D" parent="." unique_id=1953266079]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, -10.253929, 1.5909677, -16.968283)
 mass = 0.001
@@ -726,10 +675,6 @@ mesh = ExtResource("bz_mesh_ArrayMesh_hagrv")
 transform = Transform3D(0.999988, -3.9115548e-07, -2.4513724e-13, -4.3343107e-13, -4.371135e-08, -0.99998796, -3.7252903e-09, 0.99999267, -4.3710802e-08, -0.0029850006, 0.0031490326, -0.10562587)
 shape = SubResource("SphereShape3D_dyhay")
 
-[node name="Monster" parent="." unique_id=816808809 instance=ExtResource("61_hr4j4")]
-transform = Transform3D(-1.0159537, 0, -1.1035571, 0, 1.5, 0, 1.1035571, 0, -1.0159537, -27.207445, 0.6624241, -29.918715)
-attack_stance_degrees = 20.0
-
 [node name="trash_can_finish2" type="Node3D" parent="." unique_id=2134412386]
 transform = Transform3D(1, 0, 0, 0, -0.16660872, 0.98602307, 0, -0.98602307, -0.16660872, 0.098706245, 2.1477757, 12.926413)
 
@@ -742,22 +687,6 @@ shape = ExtResource("bz_shape_ConcavePolygonShape3D_8q587")
 visibility_range_end = 25.0
 visibility_range_fade_mode = 2
 mesh = ExtResource("bz_mesh_ArrayMesh_laoah")
-
-[node name="RigidBody3D2" type="RigidBody3D" parent="." unique_id=24998899]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.380127, 3.1180062, 0.48419726)
-mass = 0.001
-
-[node name="Bottle_1_0" type="MeshInstance3D" parent="RigidBody3D2" unique_id=805006041]
-transform = Transform3D(0.02, 0, 0, 0, 0.02, 0, 0, 0, 0.02, -0.4351778, -0.9079356, -0.7869619)
-mesh = ExtResource("bz_mesh_ArrayMesh_36jf5")
-
-[node name="Object001_2_0" type="MeshInstance3D" parent="RigidBody3D2" unique_id=1946330359]
-transform = Transform3D(0.02, 0, 0, 0, 0.02, 0, 0, 0, 0.02, -0.4351778, -0.9079356, -0.7869619)
-mesh = ExtResource("bz_mesh_ArrayMesh_5ahas")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="RigidBody3D2" unique_id=1025782537]
-transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.4351778, -0.9079356, -0.16045475)
-shape = SubResource("CapsuleShape3D_dyhay")
 
 [node name="bee" type="MeshInstance3D" parent="." unique_id=1418866737]
 transform = Transform3D(0.017807094, 0, 0.99984145, 0, 1, 0, -0.99984145, 0, 0.017807094, -6.5358706, 30.133642, -11.862629)
@@ -895,144 +824,6 @@ visibility_range_fade_mode = 2
 mesh = ExtResource("bz_mesh_ArrayMesh_n3irq")
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="bee" unique_id=1230966868]
-libraries/ = SubResource("AnimationLibrary_edvmm")
-
-[node name="bee2" type="MeshInstance3D" parent="." unique_id=996495753]
-transform = Transform3D(-0.8548895, 0, 0.51881015, 0, 1, 0, -0.51881015, 0, -0.8548895, -8.040761, 26.831337, -7.1520596)
-script = ExtResource("62_8q587")
-
-[node name="Sketchfab_model" type="Node3D" parent="bee2" unique_id=1567225368]
-transform = Transform3D(0.050000004, 0, -1.110223e-16, 0, -2.1855695e-09, 0.05, 0, -0.050000004, -2.1855697e-09, 0, 0, 0)
-
-[node name="root" type="Node3D" parent="bee2/Sketchfab_model" unique_id=399436149]
-
-[node name="GLTF_SceneRootNode" type="Node3D" parent="bee2/Sketchfab_model/root" unique_id=3295507]
-transform = Transform3D(1, 0, 0, 0, 2.220446e-16, -1, 0, 1, 2.220446e-16, 0, 0, 0)
-
-[node name="Bee_0" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=1686813516]
-transform = Transform3D(1.7801589, 0, 0, 0, 1.7801589, 0, 0, 0, 2.9669313, 0, 0, 0)
-
-[node name="Object_4" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/Bee_0" unique_id=440670630]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_8q587")
-
-[node name="Object_5" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/Bee_0" unique_id=23406719]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_kdlkc")
-
-[node name="Object_6" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/Bee_0" unique_id=1078669308]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_j1018")
-
-[node name="Object_7" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/Bee_0" unique_id=520110826]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_agao7")
-
-[node name="Object_8" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/Bee_0" unique_id=1714828062]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_kyhlt")
-
-[node name="Object_9" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/Bee_0" unique_id=802343484]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_el3ub")
-
-[node name="leg_004_1" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=1477788327]
-transform = Transform3D(1, 0, 0, 0, -0.88388807, 0.46769854, 0, -0.46769854, -0.88388807, 1.0206413, -2.0574207, -0.7995042)
-
-[node name="Object_11" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/leg_004_1" unique_id=41596685]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_pfktf")
-
-[node name="USR_2" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=604187952]
-transform = Transform3D(2.1229656e-07, -1.036409, 0.10369844, 1.0916023, 2.0280386e-07, -7.760404e-09, -1.3067765e-08, 0.103698455, 1.0364089, 0.79049706, 1.8837339, -4.264326)
-
-[node name="Object_13" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/USR_2" unique_id=294686357]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_qrt00")
-
-[node name="USL_3" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=1624542123]
-transform = Transform3D(2.1220917e-07, -1.0404198, -0.049231157, 1.0916023, 2.0280386e-07, -1.940101e-09, 1.2076974e-08, -0.04923116, 1.0404197, -1.0519769, 1.8837337, -4.264326)
-
-[node name="Object_15" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/USL_3" unique_id=271817747]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_jk2dj")
-
-[node name="RingL_4" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=576872661]
-transform = Transform3D(-0.94482625, 0.18286453, 0.2489888, 0.15674019, 0.98091024, -0.105447, -0.28763843, -0.06614961, -0.87533134, -1.7282697, 2.227683, -1.2419642)
-
-[node name="Object_17" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/RingL_4" unique_id=1702808602]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_nh05t")
-
-[node name="Object_18" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/RingL_4" unique_id=2091655476]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_3s6s1")
-
-[node name="RingR_5" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=2110723815]
-transform = Transform3D(0.9417839, 0.21357702, -0.23789394, 0.18574874, -0.9742704, -0.116945356, -0.28025064, 0.07198516, -0.87695473, 1.4795864, 2.227683, -1.2419642)
-
-[node name="Object_20" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/RingR_5" unique_id=272773959]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_3sufo")
-
-[node name="Object_21" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/RingR_5" unique_id=88344513]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_jwdoe")
-
-[node name="leg_001_7" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=659400654]
-transform = Transform3D(1, 0, 0, 0, -0.88388807, 0.46769854, 0, -0.46769854, -0.88388807, -1.1908488, -2.0574207, -0.7995042)
-
-[node name="Object_23" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/leg_001_7" unique_id=1076885766]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_chtws")
-
-[node name="leg_002_8" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=778182545]
-transform = Transform3D(1, 0, 0, 0, -0.9807946, 0.19504355, 0, -0.19504355, -0.9807946, 1.0206413, -2.0574207, 0.374991)
-
-[node name="Object_25" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/leg_002_8" unique_id=340979788]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_tutd7")
-
-[node name="leg_003_9" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=1008206757]
-transform = Transform3D(1, 0, 0, 0, -0.88388807, 0.46769854, 0, -0.46769854, -0.88388807, -1.1908488, -2.0574207, 0.374991)
-
-[node name="Object_27" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/leg_003_9" unique_id=1428200739]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_e4jte")
-
-[node name="leg_005_10" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=548139467]
-transform = Transform3D(1, 0, 0, 0, -0.6310769, 0.7757203, 0, -0.7757203, -0.6310769, 1.0206413, -2.0574207, 1.5718577)
-
-[node name="Object_29" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/leg_005_10" unique_id=1411062580]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_j32x6")
-
-[node name="leg_006_11" type="Node3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode" unique_id=646448619]
-transform = Transform3D(1, 0, 0, 0, -0.88388807, 0.46769854, 0, -0.46769854, -0.88388807, -1.1908488, -2.0574207, 1.5718577)
-
-[node name="Object_31" type="MeshInstance3D" parent="bee2/Sketchfab_model/root/GLTF_SceneRootNode/leg_006_11" unique_id=1464197569]
-visibility_range_end = 25.0
-visibility_range_fade_mode = 2
-mesh = ExtResource("bz_mesh_ArrayMesh_n3irq")
-
-[node name="AnimationPlayer" type="AnimationPlayer" parent="bee2" unique_id=1275250740]
 libraries/ = SubResource("AnimationLibrary_edvmm")
 
 [node name="rigidybody" type="RigidBody3D" parent="." unique_id=903417690]

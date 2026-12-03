@@ -1,0 +1,14 @@
+{
+  "_comment": "Pickup spawn counts. Set a value to 0 to disable that pickup, or 2+ to spawn extra copies. Chicken is intentionally not configurable: it always spawns once. IDs: p1=RUSH, p2=TWIN, p3=SMOG, p5=LEAP, w1=SWORD, w2=AK47, w3=GLOCK, w4=KNIFE, w5=RPG.",
+  "pickups": {
+    "p1": 1,
+    "p2": 1,
+    "p3": 1,
+    "p5": 1,
+    "w1": 1,
+    "w2": 1,
+    "w3": 1,
+    "w4": 1,
+    "w5": 1
+  }
+}

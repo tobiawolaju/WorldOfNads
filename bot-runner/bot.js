@@ -56,6 +56,14 @@ const POS_SCALE = 100.0;
 const ROT_SCALE = 1000.0;
 const POWER_UP_IDS = ["p1", "p2", "p3", "p5"];
 
+function baseItemId(itemId) {
+  return String(itemId || "").split("#")[0];
+}
+
+function isPowerUp(itemId) {
+  return POWER_UP_IDS.includes(baseItemId(itemId));
+}
+
 const SKINS = [
   "defaultnad",
   "buggy",
@@ -81,9 +89,7 @@ function distance2D(a, b) {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
-function isPowerUp(itemId) {
-  return POWER_UP_IDS.includes(itemId);
-}
+
 
 function createSpawn(index) {
   const ring = Math.floor(index / 8);

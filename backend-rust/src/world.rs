@@ -163,10 +163,15 @@ pub struct Room {
     pub players: HashMap<String, Player>,
     pub chicken: Item,
     pub power_ups: HashMap<String, Item>,
-    /// Server-spawned weapon pickups, keyed by WEAPON_IDS. Same contract as the
+    /// Wire ids of the spawned power-ups, in stable order. A config count above 1
+    /// adds ids like `p1#2`, `p1#3`; the base id (`p1`) still names the first copy.
+    pub power_up_ids: Vec<String>,
+    /// Server-spawned weapon pickups, keyed by their wire id. Same contract as the
     /// power-ups: the server owns the spot and the holder, the client only shows
     /// the weapon the id stands for.
     pub weapons: HashMap<String, Item>,
+    /// Wire ids of the spawned weapons, in stable order (`w1`, `w1#2`, ...).
+    pub weapon_ids: Vec<String>,
     pub player_cell_index: HashMap<String, String>,
     pub cell_occupants: HashMap<String, HashSet<String>>,
     pub recipient_state: HashMap<String, RecipientState>,
@@ -226,19 +231,28 @@ pub struct Room {
 
 impl Room {
     pub fn new() -> Self {
-        let mut power_ups = HashMap::new();
-        for id in POWER_UP_IDS {
-            power_ups.insert(id.to_string(), Item::new(id));
-        }
-        let mut weapons = HashMap::new();
-        for id in WEAPON_IDS {
-            weapons.insert(id.to_string(), Item::new(id));
-        }
+        // Unit tests stay deterministic even when a developer edits the JSON.
+        let spawns = if cfg!(test) {
+            SpawnConfig::default()
+        } else {
+            spawn_config()
+        };
+        Self::new_with_spawns(spawns)
+    }
+
+    /// Build a room from an explicit spawn config. Production uses `new()`, which
+    /// loads `config/spawns.json`; tests can pass `SpawnConfig::default()` or a
+    /// custom count map.
+    pub fn new_with_spawns(spawns: SpawnConfig) -> Self {
+        let (power_ups, power_up_ids) = build_items(&spawns, &POWER_UP_IDS);
+        let (weapons, weapon_ids) = build_items(&spawns, &WEAPON_IDS);
         let mut room = Room {
             players: HashMap::new(),
             chicken: Item::new("Chicken"),
             power_ups,
+            power_up_ids,
             weapons,
+            weapon_ids,
             player_cell_index: HashMap::new(),
             cell_occupants: HashMap::new(),
             recipient_state: HashMap::new(),
@@ -433,10 +447,11 @@ impl Room {
         if item_id == "Chicken" {
             return Some(&mut self.chicken);
         }
-        if POWER_UP_IDS.iter().any(|x| *x == item_id) {
+        let base = base_item_id(item_id);
+        if is_power_up_id(base) {
             return self.power_ups.get_mut(item_id);
         }
-        if WEAPON_IDS.iter().any(|x| *x == item_id) {
+        if is_weapon_id(base) {
             return self.weapons.get_mut(item_id);
         }
         None
@@ -455,15 +470,15 @@ impl Room {
 
     fn randomize_all_item_spawns(&mut self) {
         let storm_radius = self.storm_radius;
-        for id in POWER_UP_IDS {
-            if let Some(item) = self.power_ups.get_mut(id) {
+        for id in self.power_up_ids.clone() {
+            if let Some(item) = self.power_ups.get_mut(&id) {
                 item.is_held = false;
                 item.holder_id = None;
                 Self::place_item_at_random_spawn(item, storm_radius);
             }
         }
-        for id in WEAPON_IDS {
-            if let Some(item) = self.weapons.get_mut(id) {
+        for id in self.weapon_ids.clone() {
+            if let Some(item) = self.weapons.get_mut(&id) {
                 item.is_held = false;
                 item.holder_id = None;
                 Self::place_item_at_random_spawn(item, storm_radius);
@@ -489,12 +504,8 @@ impl Room {
         };
         let holder_exists = self.players.contains_key(holder_id);
         let mut ids: Vec<String> = vec!["Chicken".to_string()];
-        for id in POWER_UP_IDS {
-            ids.push(id.to_string());
-        }
-        for id in WEAPON_IDS {
-            ids.push(id.to_string());
-        }
+        ids.extend(self.power_up_ids.iter().cloned());
+        ids.extend(self.weapon_ids.iter().cloned());
         for id in ids {
             let matches_holder = self
                 .item_mut(&id)
@@ -772,9 +783,8 @@ impl Room {
     }
 
     pub fn use_request(&mut self, id: &str, item_id: &str) {
-        let is_power_up = POWER_UP_IDS.iter().any(|x| *x == item_id);
-        let is_weapon = WEAPON_IDS.iter().any(|x| *x == item_id);
-        if !is_power_up && !is_weapon {
+        let base = base_item_id(item_id);
+        if !is_power_up_id(base) && !is_weapon_id(base) {
             return;
         }
         let allowed = self
@@ -1730,10 +1740,17 @@ impl Room {
         let mut current_mon_drops: Vec<MonDropNet> =
             self.mon_drops.values().map(encode_mon_drop).collect();
         current_mon_drops.sort_by(|a, b| a.i.cmp(&b.i));
-        let current_items: Vec<ItemNet> = POWER_UP_IDS
+        let current_items: Vec<ItemNet> = self
+            .power_up_ids
             .iter()
-            .map(|id| encode_item(&self.power_ups[*id]))
-            .chain(WEAPON_IDS.iter().map(|id| encode_item(&self.weapons[*id])))
+            .filter_map(|id| self.power_ups.get(id))
+            .map(encode_item)
+            .chain(
+                self.weapon_ids
+                    .iter()
+                    .filter_map(|id| self.weapons.get(id))
+                    .map(encode_item),
+            )
             .collect();
         let current_match = self.build_encoded_match();
 
@@ -1826,6 +1843,23 @@ fn encode_mon_drop(drop: &MonDrop) -> MonDropNet {
         z: quantize_position(drop.z),
         m: drop.amount_micro,
     }
+}
+
+/// Build the map + stable wire-id order for one item family. The first copy keeps
+/// the base id (`w1`), later copies get `w1#2`, `w1#3`, ... so existing clients and
+/// the first copy stay wire-compatible.
+fn build_items(spawns: &SpawnConfig, bases: &[&str]) -> (HashMap<String, Item>, Vec<String>) {
+    let mut items = HashMap::new();
+    let mut ids = Vec::new();
+    for base in bases {
+        let count = spawns.pickups.get(*base).copied().unwrap_or(0);
+        for copy in 0..count {
+            let id = item_instance_id(base, copy);
+            ids.push(id.clone());
+            items.insert(id.clone(), Item::new(&id));
+        }
+    }
+    (items, ids)
 }
 
 /// Radius that item spawns are drawn from for the storm's current size.
@@ -2175,6 +2209,36 @@ mod tests {
         let item = &room.weapons["w1"];
         assert!(!item.is_held, "a used weapon must be free again");
         assert!(item.holder_id.is_none(), "a used weapon must be unowned");
+    }
+
+    #[test]
+    fn spawn_config_creates_extra_item_copies() {
+        let mut spawns = SpawnConfig::default();
+        spawns.pickups.insert("w1".to_string(), 3);
+        spawns.pickups.insert("p2".to_string(), 0);
+        let mut room = Room::new_with_spawns(spawns);
+        room.add_player("p1", "alice", "s-default", 0, 1);
+
+        assert!(room.weapons.contains_key("w1"));
+        assert!(room.weapons.contains_key("w1#2"));
+        assert!(room.weapons.contains_key("w1#3"));
+        assert!(!room.weapons.contains_key("w1#4"));
+        assert!(!room.power_ups.contains_key("p2"));
+        assert_eq!(
+            room.weapon_ids
+                .iter()
+                .filter(|id| base_item_id(id) == "w1")
+                .count(),
+            3
+        );
+
+        // A suffixed copy is a normal server item: grab, spend, and re-roll it.
+        room.pickup_request("p1", "w1#2", 1_000_000_000_000);
+        assert!(room.weapons["w1#2"].is_held);
+        assert_eq!(room.weapons["w1#2"].holder_id.as_deref(), Some("p1"));
+        room.use_request("p1", "w1#2");
+        assert!(!room.weapons["w1#2"].is_held);
+        assert!(room.weapons["w1#2"].holder_id.is_none());
     }
 
     #[test]
