@@ -1,3 +1,49 @@
+Dec 3, 2026
+## World of Nads — Development Update
+
+### Completed
+
+* Lobby degen is now rideable: CHOG mounts and dismounts, and the degen shares the rider's movement, jump, slide and run inputs.
+* Degen climbing and follow: it auto-climbs ladders and climbable surfaces, faces the wall, ignores players/bots as climb surfaces, and follows the local player when unridden.
+* Added the idle crouch pose: pressing slide while degen is idle toggles crouch, with or without a rider; moving or jumping stands it back up.
+* Van docking: entering the van snaps degen to `ride2` and holds the crouch pose; exiting returns it to `exit2`.
+* HUD pause menu: `puse` opens Resume, Settings, Mute/Unmute and Leave & Find Match.
+* Shared settings popup: the same `settings_menu.tscn` opens from pause and the dashboard. Volume sliders, mute and the UI bus persist to `user://settings.cfg`.
+* Exit routing: native exits return to `res://scenes/dshbord.tscn`; web exits return to `/`. The game-over action reads `HOME` on web and `DASHBOARD` on native.
+* Refreshed the web export and Android APK for the lobby/pause work. Degen source FBX/GLB files are excluded from exports because runtime uses `DegenAnimations.tres` and the embedded mesh, keeping the PCK/APK under GitHub's 100 MB limit.
+
+### Current Focus
+
+**Lobby rideable and settings validation**
+
+* In-editor/device pass on the pause and settings layouts, volume sliders, mute, `Esc` and Resume restoring input/camera.
+* Native/web exit routing and the game-over `HOME` / `DASHBOARD` label.
+* Degen ride feel: climbing, follow, van docking and idle crouch.
+
+### Next Steps
+
+1. Test the pause and settings popups on web and Android.
+2. Verify native exit returns to the dashboard, web exit returns to `/`, and the game-over action reads correctly.
+3. Validate degen mount/dismount, climbing, follow, van docking and idle crouch on device.
+4. Re-export both targets to include the idle-crouch follow-up.
+5. Continue multiplayer/load and performance testing.
+
+### Current Status
+
+**Browser:** 🟢 Playable
+**Android:** 🟡 Beta (APK)
+**Lobby:** 🟢 Working
+**Gameplay:** 🟢 Working
+**Lobby rideables:** 🟡 Implemented, validating feel
+**Pause/settings:** 🟡 Implemented, validating on devices
+**Cross-platform login:** 🟢 Working
+**Friends/party:** 🟡 Shipped, validating on multiple devices
+**Rewards/settlement:** 🟡 Improved, needs sponsored-match validation
+**Client optimisation:** 🟡 In progress
+**Public test:** 🔜 Starting soon
+
+---
+
 Nov 22, 2026
 ## World of Nads — Development Update
 

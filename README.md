@@ -35,6 +35,7 @@ Think: tag + battle royale pressure, optimized for short, replayable sessions.
 - **Embedded Wallets**: Seamless social login (Privy) with automatically created EVM wallets.
 - **Sponsor Tools**: Create and fund matches directly from the dashboard.
 - **Analytics**: Admin dashboard with metrics, exports, and optional Google Analytics.
+- **Lobby rideables & shared menus**: Ride the lobby degen, auto-climb walls, dock with the van, and open the shared settings overlay from the HUD pause menu or dashboard.
 
 ---
 
@@ -186,12 +187,32 @@ A custom raycast vehicle for `res://scenes/props/van.tscn`. No `VehicleBody3D`, 
 
 ---
 
+## Lobby Rideables & Menus
+
+### Degen
+
+- **Mount/dismount:** the lobby degen uses the CHOG button. While ridden it shares the player's movement, jump, slide and run inputs; jumping in the air dismounts the player.
+- **Climbing:** it auto-climbs ladders and climbable surfaces, faces the wall while climbing, and refuses to climb players or bots.
+- **Follow:** unridden, it follows the local player outside `follow_radius`, idles inside `follow_stop_distance`, and climbs on the way.
+- **Idle crouch:** pressing slide while degen is idle toggles the crouch pose, with or without a rider. Moving or jumping stands it back up.
+- **Van docking:** entering the van snaps degen to `ride2` and holds the crouch pose; exiting returns it to `exit2`.
+
+### Pause & settings
+
+- **Pause menu:** the HUD `puse` button opens Resume, Settings, Mute/Unmute and Leave & Find Match.
+- **Shared settings:** `settings_menu.tscn` is reused by the pause menu and the dashboard settings button. Audio sliders, mute and the UI bus persist to `user://settings.cfg`.
+- **Pause ownership:** the settings popup tracks whether it paused the tree. The dashboard opens it with pause enabled; the pause menu opens it without changing the already-paused tree, so closing settings never resumes the game underneath.
+- **Exit routing:** native exits return to `res://scenes/dshbord.tscn`; web exits return to `/`. The game-over action reads `HOME` on web and `DASHBOARD` on native.
+
+---
+
 ## Building & Releasing
 
 Godot export presets live in `godot/export_presets.cfg` (local only, git-ignored).
 
 - **Web build:** preset `Web` exports to `frontend/public/godot/` (`index.html`, `index.pck`, `index.wasm`, ...). Commit the refreshed `index.html` / `index.pck` so Vercel serves the new build.
 - **Android build:** preset `Android` exports to `Release/wons.apk`.
+- **Export size:** `godot/export-exclude.txt` omits the degen source FBX/GLB files. Runtime uses `DegenAnimations.tres` and the mesh embedded in `degen.tscn`, keeping `index.pck` and the APK under GitHub's 100 MB file limit.
 - **After any client change**, re-export both targets; a stale `index.pck` still boots the old code.
 - `Release/` and the duplicate engine projects (`wons-*`) are local working copies and are git-ignored.
 
@@ -199,7 +220,7 @@ Godot export presets live in `godot/export_presets.cfg` (local only, git-ignored
 
 ## Development Updates
 
-Progress posts are drafted in `update.txt` at the repo root before they are published.
+Progress posts are drafted in `update.txt` at the repo root before they are published. The latest entry covers the Dec 3 lobby rideable, pause/settings and idle-crouch work.
 
 ---
 
