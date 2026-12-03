@@ -10,8 +10,11 @@ extends CharacterBody3D
 ## It only reads those actions while a player is riding it, so it stands still
 ## on its own. Walk up and press Action to RIDE; press Action again to EXIT.
 ## Jump on the ground makes degen jump, jump in the air jumps the player off.
+## Pressing slide while degen is idle toggles the crouch pose; moving or
+## jumping stands it up. This also works when nobody is riding.
 ##
-## It only uses the degen's idle, running, runningslide and runningjump clips.
+## It only uses the degen's idle, running, runningslide, runningjump, climb and
+## crouch clips.
 ## It has its own capsule and gravity, so it stands on the floor normally.
 
 const SPEED: float = 5.0
@@ -32,7 +35,8 @@ const CLIMB_REATTACH_COOLDOWN: float = 0.5
 const CLIMB_MESH_YAW_OFFSET: float = PI
 
 @export_group("Input")
-## Allow the rider to drive degen. Degen never reads input when nobody is riding.
+## Allow degen to read input: rider movement/jump/slide, plus the idle crouch
+## toggle while unridden. Unridden degen still ignores movement and jump input.
 @export var input_enabled: bool = true
 ## Move relative to the local player's camera, like player.gd. If false, uses world axes.
 @export var use_player_camera: bool = true
@@ -102,6 +106,7 @@ var is_local: bool = false
 var _is_sliding: bool = false
 var _slide_timer: float = 0.0
 var _slide_direction: Vector3 = Vector3.ZERO
+var _is_crouching: bool = false
 
 var _is_climbing: bool = false
 var _climb_moving: bool = false
@@ -218,6 +223,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			move_direction = Vector3.ZERO
 
+		if input_enabled:
+			slide_now = Input.is_action_just_pressed("slide")
+
 	is_local = ridden or _is_following or _is_climbing
 
 	if not ridden and not _is_following and _is_climbing:
@@ -247,8 +255,18 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.y = 0.0
 
-	if slide_now and not jump_now and is_on_floor() and move_direction.length_squared() > 0.01 and not _is_sliding:
-		_start_slide(move_direction)
+	# Crouching is an idle pose. Moving, jumping or leaving the floor stands degen
+	# back up so the run/jump clips can take over immediately.
+	if _is_crouching and (not is_on_floor() or jump_now or move_direction.length_squared() > 0.01):
+		_is_crouching = false
+
+	if slide_now and not jump_now and is_on_floor() and not _is_sliding:
+		if ridden and move_direction.length_squared() > 0.01:
+			_start_slide(move_direction)
+		elif move_direction.length_squared() <= 0.01:
+			# Stationary slide press toggles the crouch pose. Unridden degen only
+			# crouches when it is idle, not while following the player.
+			_is_crouching = not _is_crouching
 
 	var move_speed := SPEED if ridden else follow_speed
 	if is_on_floor():
@@ -662,12 +680,14 @@ func _camera_yaw() -> float:
 
 
 func _start_slide(direction: Vector3) -> void:
+	_is_crouching = false
 	_is_sliding = true
 	_slide_timer = SLIDE_DURATION
 	_slide_direction = direction.normalized()
 
 
 func _stop_slide() -> void:
+	_is_crouching = false
 	_is_sliding = false
 	_slide_timer = 0.0
 	_slide_direction = Vector3.ZERO
@@ -708,7 +728,9 @@ func _update_animation() -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var desired := idle_animation
 
-	if _is_sliding:
+	if _is_crouching:
+		desired = crouch_animation
+	elif _is_sliding:
 		desired = slide_animation
 	elif not is_on_floor():
 		desired = jump_animation
