@@ -37,6 +37,25 @@ Baseline before the 2026-11 audit:
 
 Expected after reimport + re-export: **~90 MB pck** (Web) and **~100 MB APK**.
 
+## Status (2026-12-03)
+
+The degen source animations under `assets/models/props/f/` are baked into
+`resources/DegenAnimations.tres` and the embedded mesh in `scenes/degen.tscn`;
+the FBX/GLB sources are not referenced at runtime. Added
+`assets/models/props/f/*.fbx` and
+`assets/models/props/f/rigged_anime_male_character-1*` to
+`godot/export-exclude.txt` and both export presets.
+
+Re-exported both targets headless:
+
+| Artifact | Size |
+| --- | --- |
+| `frontend/public/godot/index.pck` | 82,980,960 B (79.1 MiB) |
+| `Release/wons.apk` | 83,167,816 B (79.3 MiB) |
+
+Validated with `--headless --main-pack frontend/public/godot/index.pck` on
+`lobby.tscn` and `gameplay.tscn`; no missing dependencies.
+
 ## Status (2026-11-18)
 
 Two regressions were fixed on this pass:
