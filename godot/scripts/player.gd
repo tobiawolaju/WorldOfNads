@@ -1209,6 +1209,15 @@ func _physics_process(delta: float) -> void:
 		# The van moves, the player does not: the camera must not treat this as
 		# walking, or the pitch floor would clamp the view.
 		camera_is_moving = false
+		# This early return skips Entity.tick and the dissolve sync below, which
+		# used to make the storm harmless while mounted. Keep the health pool,
+		# regen and the health-driven burn running while the vehicle owns movement.
+		if _health != null:
+			_health.dead = _is_dead
+			_health.tick(delta)
+		if _storm_damage != null:
+			_storm_damage.tick(delta)
+		DeathDissolve.sync_health(self, health, MAX_HEALTH)
 		return
 
 	if movement_allowed:
