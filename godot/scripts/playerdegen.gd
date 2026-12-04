@@ -183,9 +183,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_health_regen(delta)
 	_update_health_label()
-	# Erode from the first point of damage (start=1.0) but stop at half the body
-	# (peak=0.5) while alive, so degen stays readable without a health bar.
-	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5, 0.35)
+	# The body stays whole while alive: the name plate shows health, and only
+	# death starts the dissolve. Health-driven erosion made the model look
+	# half-gone long before the 5% death threshold.
 	_respawn_if_fallen()
 	# The player can leave through their own exit_vehicle() (death, respawn,
 	# match end). Drop the stale rider so degen stops reading input on its own.
@@ -389,8 +389,9 @@ func _respawn_degen() -> void:
 
 
 # --- HEALTH -----------------------------------------------------------------
-## Applies damage, erodes the body through the death-dissolve shader, and dies
-## once health reaches the low-health threshold.
+## Applies damage, updates the health readout, and dies once health reaches the
+## low-health threshold. The dissolve starts only on death, so the body stays
+## whole while degen is alive.
 func take_damage(amount: float, source: Node = null, is_bullet: bool = false) -> void:
 	if _is_dead or amount <= 0.0:
 		return
@@ -401,7 +402,6 @@ func take_damage(amount: float, source: Node = null, is_bullet: bool = false) ->
 	health = maxf(0.0, health - amount)
 	_health_regen_timer = health_regen_delay
 	_update_health_label()
-	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5, 0.35)
 	if is_bullet:
 		_play_hit_confetti()
 	if health <= max_health * death_health_fraction:
