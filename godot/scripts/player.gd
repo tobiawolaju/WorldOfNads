@@ -1019,35 +1019,22 @@ func _perform_pickup_request() -> void:
 		_try_drop_smoke_cloud()
 		return
 
-	# Slot-aware action: use selected inventory slot.
-	if selected_inventory_slot == InventorySlot.RANGED or selected_inventory_slot == InventorySlot.MELEE:
-		if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
-			_use_held_weapon()
-			return
-	elif selected_inventory_slot == InventorySlot.HAND:
-		if _is_local_holding_pickup():
-			_drop_local_pickup()
-			return
-	elif selected_inventory_slot == InventorySlot.POWERUP:
-		if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
-			_use_held_power_up()
-			return
+	# Slot-aware action: use the selected inventory slot's item, otherwise pick up.
+	match selected_inventory_slot:
+		InventorySlot.RANGED, InventorySlot.MELEE:
+			if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
+				_use_held_weapon()
+				return
+		InventorySlot.HAND:
+			if _is_local_holding_pickup():
+				_drop_local_pickup()
+				return
+		InventorySlot.POWERUP:
+			if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
+				_use_held_power_up()
+				return
 
-	# Fallback for legacy behavior / nothing selected in active slot.
-	if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
-		_use_held_weapon()
-		return
-	if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
-		_use_held_power_up()
-		return
-	if _is_local_holding_pickup():
-		_drop_local_pickup()
-		return
-	if _is_local_holding_chicken():
-		_drop_object()
-		return
-	# The grab prompt is about to act on the highlighted item: drop the outline
-	# immediately so the click feels responsive.
+	# Selected slot was empty: let the grab prompt pick things up.
 	_clear_grab_highlight()
 	if _try_start_climb_offer():
 		return
