@@ -292,6 +292,8 @@ func _physics_process(delta: float) -> void:
 			slide_now = Input.is_action_just_pressed("slide")
 
 	_tick_storm_damage(delta)
+	if _is_dead:
+		return
 	is_local = ridden or _is_following or _is_climbing
 
 	if not ridden and not _is_following and _is_climbing:
