@@ -163,7 +163,7 @@ static func dissolve_for_health(fraction: float, start: float = HEALTH_DISSOLVE_
 ## nothing has changed.
 static func sync_health(player: Node3D, health: float, max_health: float,
 		start: float = HEALTH_DISSOLVE_START, peak: float = HEALTH_DISSOLVE_MAX,
-		tween_time: float = HEALTH_TWEEN_TIME) -> void:
+		tween_time: float = HEALTH_TWEEN_TIME, use_world_space: bool = false) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	if not player.is_inside_tree() or max_health <= 0.0:
@@ -203,7 +203,7 @@ static func sync_health(player: Node3D, health: float, max_health: float,
 		if absf(previous - target) < HEALTH_RETARGET_EPSILON:
 			return
 
-	if _ensure_swapped(player).is_empty():
+	if _ensure_swapped(player, use_world_space).is_empty():
 		return
 	player.set_meta(_TARGET_META, target)
 	_tween_dissolve(player, target, false, tween_time)

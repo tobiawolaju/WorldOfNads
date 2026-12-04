@@ -37,6 +37,10 @@ const CLIMB_MESH_YAW_OFFSET: float = PI
 ## How often degen checks the storm zone. Mirrors StormDamageComponent.
 const STORM_CHECK_INTERVAL: float = 0.1
 
+## Slower than the player's 0.18s health tween: degen's larger body reads as a
+## gradual burn instead of snapping to the new damage level.
+const HEALTH_DISSOLVE_TWEEN: float = 0.8
+
 @export_group("Input")
 ## Allow degen to read input: rider movement/jump/slide, plus the idle crouch
 ## toggle while unridden. Unridden degen still ignores movement and jump input.
@@ -183,9 +187,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_health_regen(delta)
 	_update_health_label()
-	# The body stays whole while alive: the name plate shows health, and only
-	# death starts the dissolve. Health-driven erosion made the model look
-	# half-gone long before the 5% death threshold.
+	# Same health-driven burn as the player: erosion begins well above the death
+	# threshold and deepens as health falls, so damage is visible long before 5%.
+	_sync_health_dissolve()
 	_respawn_if_fallen()
 	# The player can leave through their own exit_vehicle() (death, respawn,
 	# match end). Drop the stale rider so degen stops reading input on its own.
@@ -402,6 +406,7 @@ func take_damage(amount: float, source: Node = null, is_bullet: bool = false) ->
 	health = maxf(0.0, health - amount)
 	_health_regen_timer = health_regen_delay
 	_update_health_label()
+	_sync_health_dissolve()
 	if is_bullet:
 		_play_hit_confetti()
 	if health <= max_health * death_health_fraction:
@@ -415,6 +420,17 @@ func _tick_health_regen(delta: float) -> void:
 	_health_regen_timer = maxf(0.0, _health_regen_timer - delta)
 	if _health_regen_timer <= 0.0 and health < max_health:
 		health = minf(max_health, health + health_regen_rate * delta)
+
+
+## Mirrors the player's health-driven burn. World-space noise keeps degen's
+## separate body and eye meshes eroding together instead of the body vanishing
+## first.
+func _sync_health_dissolve() -> void:
+	DeathDissolve.sync_health(self, health, max_health,
+		DeathDissolve.HEALTH_DISSOLVE_START,
+		DeathDissolve.HEALTH_DISSOLVE_MAX,
+		HEALTH_DISSOLVE_TWEEN,
+		true)
 
 
 ## Storm damage runs independently of the player: degen burns outside the eye
