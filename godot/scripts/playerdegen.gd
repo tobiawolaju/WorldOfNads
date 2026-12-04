@@ -378,8 +378,8 @@ func take_damage(amount: float, source: Node = null, is_bullet: bool = false) ->
 		return
 	# Friendly fire from the rider's own gun/melee is filtered where the shot is
 	# resolved (Bullet.resolve_los_damage / player._melee_strike). Do not filter
-	# on `source == rider` here: storm damage is sourced from the player and
-	# still has to chew through the mount.
+	# on `source == rider` here: environmental damage can share the player as its
+	# source, and it must still hurt the mount when it is aimed at the mount.
 	health = maxf(0.0, health - amount)
 	_health_regen_timer = health_regen_delay
 	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5, 0.35)

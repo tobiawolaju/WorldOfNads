@@ -14,9 +14,11 @@ var _damage_accumulator: float = 0.0
 func tick(delta: float) -> void:
 	if entity == null:
 		return
-	if bool(entity.get("_is_dead")) or bool(entity.get("_is_riding_bus")):
+	if bool(entity.get("_is_dead")):
 		_damage_accumulator = 0.0
 		return
+	# Riding the bus/van does not make the storm safe. The old `_is_riding_bus`
+	# guard here meant a driver could sit outside the eye forever with full HP.
 	_check_timer += delta
 	if _check_timer < CHECK_INTERVAL:
 		return

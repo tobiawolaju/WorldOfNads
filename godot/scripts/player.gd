@@ -3694,8 +3694,10 @@ func take_damage(amount: float, source: Node = null, is_bullet: bool = false) ->
 	if _is_dead:
 		return
 	# While riding degen, incoming damage hits the mount first. If the mount is
-	# already dead, fall through so the rider can still be hurt.
-	if riding_vehicle != null and is_instance_valid(riding_vehicle) and riding_vehicle.has_method("take_damage"):
+	# already dead, fall through so the rider can still be hurt. Storm damage is
+	# sourced from the player itself and must bypass the mount, otherwise riding
+	# degen makes the storm harmless.
+	if source != self and riding_vehicle != null and is_instance_valid(riding_vehicle) and riding_vehicle.has_method("take_damage"):
 		var mount_dead := false
 		if riding_vehicle.has_method("is_dead"):
 			mount_dead = bool(riding_vehicle.call("is_dead"))
