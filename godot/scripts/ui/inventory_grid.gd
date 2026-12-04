@@ -28,6 +28,18 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_slots()
 	_refresh()
+	_position_bottom_center()
+	get_viewport().size_changed.connect(_position_bottom_center)
+
+
+func _position_bottom_center() -> void:
+	var vp := get_viewport_rect().size
+	var grid := get_node_or_null("Grid") as Control
+	var size := grid.get_combined_minimum_size() if grid else custom_minimum_size
+	if size.x <= 0 or size.y <= 0:
+		size = Vector2(slot_size.x * SLOT_COUNT + slot_gap * (SLOT_COUNT - 1), slot_size.y)
+	position = Vector2((vp.x - size.x) * 0.5, vp.y - size.y - 20.0)
+	size = size
 
 func _build_slots() -> void:
 	for c in get_children():
@@ -38,7 +50,7 @@ func _build_slots() -> void:
 
 	var grid := GridContainer.new()
 	grid.name = "Grid"
-	grid.columns = 2
+	grid.columns = SLOT_COUNT
 	grid.add_theme_constant_override("h_separation", int(slot_gap))
 	grid.add_theme_constant_override("v_separation", int(slot_gap))
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -133,8 +145,8 @@ func _refresh() -> void:
 		var panel := _slots[i]
 		var sb: StyleBoxFlat = panel.get_theme_stylebox("panel").duplicate()
 		var selected := i == _selected
-		sb.border_color = Color(1.0, 0.9, 0.2, 1.0) if selected else Color(1, 1, 1, 0.35)
-		sb.bg_color = Color(0.2, 0.16, 0.0, 0.45) if selected else Color(0, 0, 0, 0.35)
+		sb.border_color = Color(1, 1, 1, 1) if selected else Color(1, 1, 1, 0.35)
+		sb.bg_color = Color(1, 1, 1, 0.12) if selected else Color(0, 0, 0, 0.35)
 		sb.set_border_width_all(3 if selected else 2)
 		panel.add_theme_stylebox_override("panel", sb)
 
