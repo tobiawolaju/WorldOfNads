@@ -151,12 +151,10 @@ func _refresh() -> void:
 		if i >= _slots.size():
 			continue
 		var panel := _slots[i]
-		var sb: StyleBoxFlat = panel.get_theme_stylebox("panel").duplicate()
 		var selected := i == _selected
-		sb.border_color = Color(1, 1, 1, 1) if selected else Color(1, 1, 1, 0.35)
-		sb.bg_color = Color(1, 1, 1, 0.12) if selected else Color(0, 0, 0, 0.35)
-		sb.set_border_width_all(3 if selected else 2)
-		panel.add_theme_stylebox_override("panel", sb)
+		# Keep the authored panel style from hud.tscn. Selection only brightens
+		# the whole slot, so editor style edits are preserved at runtime.
+		panel.modulate = Color(1, 1, 1, 1) if selected else Color(1, 1, 1, 0.72)
 
 		var data: Dictionary = _slot_data[i]
 		var icon: TextureRect = _icons[i]
