@@ -14,6 +14,7 @@
 [ext_resource type="Script" uid="uid://ck48kng5wgpmf" path="res://scripts/ui/joystick.gd" id="9_mphia"]
 [ext_resource type="Texture2D" uid="uid://dvgw48ivoojhm" path="res://assets/img/blank.png" id="9_qkknv"]
 [ext_resource type="Script" uid="uid://w2b7i7280yyw" path="res://scripts/ui/buttons.gd" id="10_mphia"]
+[ext_resource type="Script" path="res://scripts/ui/inventory_grid.gd" id="20_invgrid"]
 [ext_resource type="Texture2D" uid="uid://b7qle767pmjpp" path="res://assets/img/ui_atlas.png" id="10_ui_atlas"]
 [ext_resource type="Shader" uid="uid://cvsro6e0qyqwk" path="res://scenes/glasshud.gdshader" id="11_3swnk"]
 [ext_resource type="Script" uid="uid://bdgt65wb25puk" path="res://scripts/ui/textfx.gd" id="13_textfx"]
@@ -415,6 +416,16 @@ layout_mode = 0
 offset_right = 40.0
 offset_bottom = 23.0
 
+[node name="InventoryGrid" type="Control" parent="CanvasLayer/BoxContainer/Node2" unique_id=248207394 groups=["hud_inventory"]]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 150.0
+offset_top = 21.0
+offset_right = 242.0
+offset_bottom = 113.0
+mouse_filter = 2
+script = ExtResource("20_invgrid")
+
 [node name="TextureRect" type="TextureRect" parent="CanvasLayer/BoxContainer/Node2" unique_id=248207393]
 anchors_preset = 5
 anchor_left = 0.5
@@ -688,10 +699,10 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -275.0
-offset_top = -251.0
-offset_right = -225.0
-offset_bottom = -201.0
+offset_left = -293.0
+offset_top = -69.0
+offset_right = -243.0
+offset_bottom = -19.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2

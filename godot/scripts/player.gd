@@ -239,16 +239,44 @@ var _active_power_up_remaining: float = 0.0
 var _server_slow_remaining_ms: float = 0.0
 ## Total duration of the running timed power-up, for the HUD's progress ring.
 var _active_power_up_duration: float = 0.0
-## Weapon carried in the left hand (LocalPickup2.WeaponKind), or NONE. Weapons
-## are local-only and are spent by USE COUNT instead of a timer.
-var held_weapon_kind: int = LocalPickup2.WeaponKind.NONE
-## Charges left on the held weapon (spent one per Action press).
-var held_weapon_uses: int = 0
-## Charges a fresh weapon of that kind starts with; the HUD ring drains by
-## held_weapon_uses / held_weapon_max_uses.
-var held_weapon_max_uses: int = 0
-## The pickup this weapon came from; recycled to a far spot when it runs dry.
-var _held_weapon_pickup: RigidBody3D = null
+## Inventory slots (2x2 HUD): 0=ranged, 1=melee, 2=chicken/hand, 3=powerup.
+enum InventorySlot { RANGED = 0, MELEE = 1, HAND = 2, POWERUP = 3 }
+var selected_inventory_slot: int = InventorySlot.HAND
+
+## Ranged weapon slot (AK47/GLOCK/RPG).
+var held_ranged_weapon_kind: int = LocalPickup2.WeaponKind.NONE
+var held_ranged_weapon_uses: int = 0
+var held_ranged_weapon_max_uses: int = 0
+var _held_ranged_weapon_pickup: RigidBody3D = null
+
+## Melee weapon slot (SWORD/KNIFE).
+var held_melee_weapon_kind: int = LocalPickup2.WeaponKind.NONE
+var held_melee_weapon_uses: int = 0
+var held_melee_weapon_max_uses: int = 0
+var _held_melee_weapon_pickup: RigidBody3D = null
+
+## Backward-compatible aliases for code paths still using the old single-weapon model.
+## These reflect the currently selected weapon slot (ranged or melee), or NONE.
+var held_weapon_kind: int:
+	get:
+		return _get_active_weapon_kind()
+	set(value):
+		_set_active_weapon_kind(value)
+var held_weapon_uses: int:
+	get:
+		return _get_active_weapon_uses()
+	set(value):
+		_set_active_weapon_uses(value)
+var held_weapon_max_uses: int:
+	get:
+		return _get_active_weapon_max_uses()
+	set(value):
+		_set_active_weapon_max_uses(value)
+var _held_weapon_pickup: RigidBody3D:
+	get:
+		return _get_active_weapon_pickup()
+	set(value):
+		_set_active_weapon_pickup(value)
 ## True while a hook/shoot clip owns the pose. `_handle_animations` stands down
 ## for its length, otherwise the next frame travels straight back to idle/running
 ## and the clip is never seen.
@@ -2089,40 +2117,125 @@ func _on_tree_node_changed(_node: Node) -> void:
 
 # LocalPickup items are never sent to the server, they are grabbed client side only.
 func _try_pickup_local() -> bool:
-	# One carried item at a time: holding anything blocks another pickup. A
-	# reveal-granted power-up has no pickup instance, so its mode is checked too.
-	# A weapon in hand also occupies the slot, so a power-up cannot stack on it.
-	if _is_local_holding_pickup() \
-			or held_power_up_mode != LocalPickup.PowerUpMode.NONE \
-			or held_weapon_kind != LocalPickup2.WeaponKind.NONE:
-		return false
+	# 4-slot inventory: powerup and chicken/hand have dedicated slots.
 	var now := Time.get_ticks_msec()
 	if now - last_pickup_request_ms < PICKUP_REQUEST_COOLDOWN_MS:
 		return false
 	var target := _find_nearest_local_pickup()
 	if target == null:
 		return false
-	# A running timed power-up effect only blocks a new POWER-UP pickup.
-	# The objective chicken can still be grabbed mid-effect.
 	var target_mode_value = target.get("power_up_mode")
 	var target_mode := int(target_mode_value) if target_mode_value != null else LocalPickup.PowerUpMode.NONE
-	if _active_power_up_remaining > 0.0 and not _is_objective_item_mode(target_mode):
-		return false
+	var is_objective := _is_objective_item_mode(target_mode)
+	if is_objective:
+		if _is_local_holding_pickup():
+			return false
+	else:
+		if held_power_up_mode != LocalPickup.PowerUpMode.NONE:
+			return false
+		if _active_power_up_remaining > 0.0:
+			return false
 	if not target.has_method("pick_up") or not target.pick_up(self):
 		return false
 	held_local_pickup = target
 	last_pickup_request_ms = now
-	# Remember the mode and surface it in the HUD Action button. The chicken shows
-	# its caption here too.
 	var mode_value = target.get("power_up_mode")
 	held_power_up_mode = int(mode_value) if mode_value != null else LocalPickup.PowerUpMode.NONE
+	if is_objective:
+		selected_inventory_slot = InventorySlot.HAND
+	else:
+		selected_inventory_slot = InventorySlot.POWERUP
 	_update_hud_power_up()
+	_update_hud_inventory()
 	return true
 
 # --- WEAPONS (LocalPickup2) ---------------------------------------------
 # Weapons use charges instead of timers: a pickup is grabbed, its hand mesh is
 # revealed, and each Action press drains one charge from the HUD ring. At zero
 # the mesh is hidden again and the pickup recycles to a far spot on the map.
+
+func _is_ranged_weapon_kind(kind: int) -> bool:
+	return kind in [LocalPickup2.WeaponKind.AK47, LocalPickup2.WeaponKind.GLOCK, LocalPickup2.WeaponKind.RPG]
+
+
+func _is_melee_weapon_kind(kind: int) -> bool:
+	return kind in [LocalPickup2.WeaponKind.SWORD, LocalPickup2.WeaponKind.KNIFE]
+
+
+func _get_active_weapon_slot() -> int:
+	if selected_inventory_slot == InventorySlot.RANGED:
+		return InventorySlot.RANGED
+	if selected_inventory_slot == InventorySlot.MELEE:
+		return InventorySlot.MELEE
+	# If a weapon slot has something and was last relevant, prefer it; but selection is explicit.
+	return -1
+
+
+func _get_active_weapon_kind() -> int:
+	if selected_inventory_slot == InventorySlot.RANGED:
+		return held_ranged_weapon_kind
+	if selected_inventory_slot == InventorySlot.MELEE:
+		return held_melee_weapon_kind
+	return LocalPickup2.WeaponKind.NONE
+
+
+func _set_active_weapon_kind(value: int) -> void:
+	if selected_inventory_slot == InventorySlot.MELEE or _is_melee_weapon_kind(value):
+		if selected_inventory_slot != InventorySlot.RANGED:
+			held_melee_weapon_kind = value
+			return
+	held_ranged_weapon_kind = value
+
+
+func _get_active_weapon_uses() -> int:
+	if selected_inventory_slot == InventorySlot.RANGED:
+		return held_ranged_weapon_uses
+	if selected_inventory_slot == InventorySlot.MELEE:
+		return held_melee_weapon_uses
+	return 0
+
+
+func _set_active_weapon_uses(value: int) -> void:
+	if selected_inventory_slot == InventorySlot.MELEE:
+		held_melee_weapon_uses = value
+	else:
+		held_ranged_weapon_uses = value
+
+
+func _get_active_weapon_max_uses() -> int:
+	if selected_inventory_slot == InventorySlot.RANGED:
+		return held_ranged_weapon_max_uses
+	if selected_inventory_slot == InventorySlot.MELEE:
+		return held_melee_weapon_max_uses
+	return 0
+
+
+func _set_active_weapon_max_uses(value: int) -> void:
+	if selected_inventory_slot == InventorySlot.MELEE:
+		held_melee_weapon_max_uses = value
+	else:
+		held_ranged_weapon_max_uses = value
+
+
+func _get_active_weapon_pickup() -> RigidBody3D:
+	if selected_inventory_slot == InventorySlot.RANGED:
+		return _held_ranged_weapon_pickup
+	if selected_inventory_slot == InventorySlot.MELEE:
+		return _held_melee_weapon_pickup
+	return null
+
+
+func _set_active_weapon_pickup(value: RigidBody3D) -> void:
+	if selected_inventory_slot == InventorySlot.MELEE:
+		_held_melee_weapon_pickup = value
+	else:
+		_held_ranged_weapon_pickup = value
+
+
+func has_any_held_weapon() -> bool:
+	return held_ranged_weapon_kind != LocalPickup2.WeaponKind.NONE \
+		or held_melee_weapon_kind != LocalPickup2.WeaponKind.NONE
+
 
 func _find_nearest_weapon_pickup() -> RigidBody3D:
 	_refresh_local_pickup_nodes()
@@ -2143,35 +2256,48 @@ func _find_nearest_weapon_pickup() -> RigidBody3D:
 
 
 func _try_pickup_weapon() -> bool:
-	# Weapons share the single carried slot with power-ups and objective items.
-	if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
-		return false
-	if _is_local_holding_pickup() or held_power_up_mode != LocalPickup.PowerUpMode.NONE:
-		return false
 	var now := Time.get_ticks_msec()
 	if now - last_pickup_request_ms < PICKUP_REQUEST_COOLDOWN_MS:
 		return false
 	var target := _find_nearest_weapon_pickup()
 	if target == null:
 		return false
+	var kind_value = target.get("weapon_kind")
+	var kind := int(kind_value) if kind_value != null else LocalPickup2.WeaponKind.NONE
+	var is_ranged := _is_ranged_weapon_kind(kind)
+	var is_melee := _is_melee_weapon_kind(kind)
+	if not is_ranged and not is_melee:
+		return false
+	# 4-slot inventory: ranged and melee can be held simultaneously.
+	if is_ranged and held_ranged_weapon_kind != LocalPickup2.WeaponKind.NONE:
+		return false
+	if is_melee and held_melee_weapon_kind != LocalPickup2.WeaponKind.NONE:
+		return false
 	if not target.has_method("pick_up") or not target.pick_up(self):
 		return false
-	_held_weapon_pickup = target
-	var kind_value = target.get("weapon_kind")
-	held_weapon_kind = int(kind_value) if kind_value != null else LocalPickup2.WeaponKind.NONE
-	# The pickup owns its charge count: 2 for the sword and knife, DEFAULT_USES for
-	# guns, and an Inspector override wins. The fallback keeps a plain pickup working.
 	var total: int = 1
 	if target.has_method("total_uses"):
 		total = int(target.call("total_uses"))
 	else:
 		var uses_value = target.get("uses")
 		total = int(uses_value) if uses_value != null else 1
-	held_weapon_max_uses = maxi(total, 1)
-	held_weapon_uses = held_weapon_max_uses
+	total = maxi(total, 1)
+	if is_ranged:
+		_held_ranged_weapon_pickup = target
+		held_ranged_weapon_kind = kind
+		held_ranged_weapon_max_uses = total
+		held_ranged_weapon_uses = total
+		selected_inventory_slot = InventorySlot.RANGED
+	else:
+		_held_melee_weapon_pickup = target
+		held_melee_weapon_kind = kind
+		held_melee_weapon_max_uses = total
+		held_melee_weapon_uses = total
+		selected_inventory_slot = InventorySlot.MELEE
 	last_pickup_request_ms = now
-	_set_weapon_visual(held_weapon_kind)
+	_set_weapon_visual(kind)
 	_update_hud_power_up()
+	_update_hud_inventory()
 	return true
 
 
@@ -2313,14 +2439,39 @@ func _set_action_hips_filter(enabled: bool) -> void:
 
 # Drops the carried weapon state. When `recycle` is true the pickup is respawned
 # somewhere far away; the hand mesh is always hidden.
-func _clear_held_weapon(recycle: bool) -> void:
-	var item := _held_weapon_pickup
-	held_weapon_kind = LocalPickup2.WeaponKind.NONE
-	held_weapon_uses = 0
-	held_weapon_max_uses = 0
-	_held_weapon_pickup = null
-	_set_weapon_visual(LocalPickup2.WeaponKind.NONE)
+func _clear_held_weapon(recycle: bool, slot: int = -1) -> void:
+	var target_slot := slot
+	if target_slot == -1:
+		if selected_inventory_slot == InventorySlot.RANGED or selected_inventory_slot == InventorySlot.MELEE:
+			target_slot = selected_inventory_slot
+		elif held_ranged_weapon_kind != LocalPickup2.WeaponKind.NONE and held_melee_weapon_kind == LocalPickup2.WeaponKind.NONE:
+			target_slot = InventorySlot.RANGED
+		elif held_melee_weapon_kind != LocalPickup2.WeaponKind.NONE and held_ranged_weapon_kind == LocalPickup2.WeaponKind.NONE:
+			target_slot = InventorySlot.MELEE
+		else:
+			target_slot = selected_inventory_slot
+
+	var item: RigidBody3D = null
+	if target_slot == InventorySlot.RANGED:
+		item = _held_ranged_weapon_pickup
+		held_ranged_weapon_kind = LocalPickup2.WeaponKind.NONE
+		held_ranged_weapon_uses = 0
+		held_ranged_weapon_max_uses = 0
+		_held_ranged_weapon_pickup = null
+	elif target_slot == InventorySlot.MELEE:
+		item = _held_melee_weapon_pickup
+		held_melee_weapon_kind = LocalPickup2.WeaponKind.NONE
+		held_melee_weapon_uses = 0
+		held_melee_weapon_max_uses = 0
+		_held_melee_weapon_pickup = null
+	else:
+		return
+
+	# Update visual based on currently selected weapon slot.
+	var active_kind := _get_active_weapon_kind()
+	_set_weapon_visual(active_kind)
 	_update_hud_power_up()
+	_update_hud_inventory()
 	if not recycle or item == null or not is_instance_valid(item):
 		return
 	if item.has_method("deplete_and_respawn"):
@@ -3254,6 +3405,79 @@ func _follow_ride_marker() -> void:
 # `duration` tells the HUD how long the held pickup's effect would run, so it can
 # draw the countdown ring as a full "ready" ring while the pickup is carried.
 # Weapons pass `uses_left`/`uses_total` instead: their ring drains by charges.
+var _hud_inventory_connected := false
+
+func _on_hud_inventory_slot_selected(slot_index: int) -> void:
+	if not is_local:
+		return
+	selected_inventory_slot = clampi(slot_index, 0, 3)
+	var active_kind := _get_active_weapon_kind()
+	_set_weapon_visual(active_kind)
+	_update_hud_power_up()
+	_update_hud_inventory()
+
+
+func _update_hud_inventory() -> void:
+	var hud := get_tree().get_first_node_in_group("hud_inventory")
+	if hud == null or not is_instance_valid(hud):
+		return
+	if not hud.has_method("set_slot") or not hud.has_method("set_selected"):
+		return
+	if not _hud_inventory_connected and hud.has_signal("slot_selected"):
+		var cb := Callable(self, "_on_hud_inventory_slot_selected")
+		if not hud.is_connected("slot_selected", cb):
+			hud.connect("slot_selected", cb)
+		_hud_inventory_connected = true
+
+	# 0 ranged, 1 melee, 2 hand/chicken, 3 powerup
+	var ranged_title := "RNG"
+	var ranged_icon: Texture2D = null
+	var ranged_count := ""
+	var ranged_empty := held_ranged_weapon_kind == LocalPickup2.WeaponKind.NONE
+	if not ranged_empty:
+		ranged_title = LocalPickup2.WEAPON_NODE_NAMES.get(held_ranged_weapon_kind, "RNG").to_upper()
+		ranged_count = str(held_ranged_weapon_uses)
+
+	var melee_title := "MLE"
+	var melee_icon: Texture2D = null
+	var melee_count := ""
+	var melee_empty := held_melee_weapon_kind == LocalPickup2.WeaponKind.NONE
+	if not melee_empty:
+		melee_title = LocalPickup2.WEAPON_NODE_NAMES.get(held_melee_weapon_kind, "MLE").to_upper()
+		melee_count = str(held_melee_weapon_uses)
+
+	var hand_title := "HAND"
+	var hand_icon: Texture2D = null
+	var hand_count := ""
+	var hand_empty := true
+	if _is_local_holding_pickup() and _is_objective_item_mode(held_power_up_mode):
+		hand_title = "CHKN"
+		hand_empty = false
+		if ResourceLoader.exists("res://assets/img/chick.png"):
+			hand_icon = load("res://assets/img/chick.png")
+	elif _is_local_holding_pickup():
+		hand_title = "ITEM"
+		hand_empty = false
+
+	var power_title := "PWR"
+	var power_icon: Texture2D = null
+	var power_count := ""
+	var power_empty := held_power_up_mode == LocalPickup.PowerUpMode.NONE or _is_objective_item_mode(held_power_up_mode)
+	if not power_empty:
+		power_title = LocalPickup.POWER_UP_LABELS.get(held_power_up_mode, "PWR")
+		if power_title.length() > 4:
+			power_title = power_title.substr(0, 4)
+		if held_local_pickup != null and is_instance_valid(held_local_pickup) and held_local_pickup.has_method("power_up_color"):
+			# no icon, but keep title; color handled by selection border
+			pass
+
+	hud.call("set_slot", 0, ranged_icon, ranged_count, ranged_empty, ranged_title)
+	hud.call("set_slot", 1, melee_icon, melee_count, melee_empty, melee_title)
+	hud.call("set_slot", 2, hand_icon, hand_count, hand_empty, hand_title)
+	hud.call("set_slot", 3, power_icon, power_count, power_empty, power_title)
+	hud.call("set_selected", selected_inventory_slot)
+
+
 func _update_hud_power_up() -> void:
 	_update_hud_bullets()
 	var buttons := _find_buttons_hud()
@@ -3288,6 +3512,7 @@ func _update_hud_power_up() -> void:
 				color = LocalPickup.POWER_UP_COLORS.get(held_power_up_mode, Color.WHITE)
 			duration = _timed_duration_for(held_power_up_mode)
 	buttons.call("show_power_up", label, color, duration, uses_left, uses_total)
+	_update_hud_inventory()
 
 # How long the given power-up's effect runs once used, or 0 for pickups with no
 # timed effect (they are consumed without a countdown).
