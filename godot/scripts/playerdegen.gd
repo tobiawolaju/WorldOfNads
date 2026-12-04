@@ -531,8 +531,8 @@ func _revive_degen() -> void:
 	_health_regen_timer = 0.0
 	_storm_check_timer = 0.0
 	_storm_damage_accumulator = 0.0
-	_update_health_label()
 	DeathDissolve.restore(self)
+	_update_health_label()
 	collision_layer = 4
 	collision_mask = 1
 	if not is_in_group(&"los_target"):
