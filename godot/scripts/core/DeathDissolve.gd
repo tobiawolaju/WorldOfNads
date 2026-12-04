@@ -144,12 +144,16 @@ static func is_prewarmed() -> bool:
 
 
 ## How far the body should be eaten away at a given health fraction, 0..1.
-static func dissolve_for_health(fraction: float) -> float:
+## `start` is the health fraction where erosion begins and `peak` is how much of
+## the body can be eaten while still alive. Players keep the defaults; degen passes
+## a gentler curve so its body stays readable without a health bar.
+static func dissolve_for_health(fraction: float, start: float = HEALTH_DISSOLVE_START, peak: float = HEALTH_DISSOLVE_MAX) -> float:
 	var missing := 1.0 - clampf(fraction, 0.0, 1.0)
-	var past := missing - (1.0 - HEALTH_DISSOLVE_START)
+	var past := missing - (1.0 - clampf(start, 0.0, 1.0))
 	if past <= 0.0:
 		return 0.0
-	return HEALTH_DISSOLVE_MAX * clampf(past / HEALTH_DISSOLVE_START, 0.0, 1.0)
+	var span := maxf(clampf(start, 0.0, 1.0), 0.001)
+	return peak * clampf(past / span, 0.0, 1.0)
 
 
 ## Points the burn at the player's current health, so damage shows on the body as
@@ -157,7 +161,8 @@ static func dissolve_for_health(fraction: float) -> float:
 ##
 ## Called every frame from `player._process`, so it leaves in one comparison when
 ## nothing has changed.
-static func sync_health(player: Node3D, health: float, max_health: float) -> void:
+static func sync_health(player: Node3D, health: float, max_health: float,
+		start: float = HEALTH_DISSOLVE_START, peak: float = HEALTH_DISSOLVE_MAX) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	if not player.is_inside_tree() or max_health <= 0.0:
@@ -166,7 +171,7 @@ static func sync_health(player: Node3D, health: float, max_health: float) -> voi
 	if player.has_meta(_DEATH_META):
 		return
 
-	var target := dissolve_for_health(health / max_health)
+	var target := dissolve_for_health(health / max_health, start, peak)
 	# Too faint to see: leave the skin alone. Swapping would hide the face for
 	# damage the player cannot perceive.
 	if target < HEALTH_DISSOLVE_MIN:

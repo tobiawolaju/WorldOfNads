@@ -79,12 +79,17 @@ const CLIMB_MESH_YAW_OFFSET: float = PI
 @export var floor_max_angle_degrees: float = 50.0
 
 @export_group("Health")
-## Health pool. Damage is shown on the body through the death-dissolve shader.
-@export var max_health: float = 100.0
+## Health pool. Kept in sync with the player's pool by default.
+@export var max_health: float = HealthComponent.MAX
 ## Degen dies once health reaches this fraction of max_health (5% by default).
 @export_range(0.0, 1.0, 0.01) var death_health_fraction: float = 0.05
-## Seconds the death burn takes. The body stays gone until the player respawns.
-@export var death_dissolve_duration: float = 1.4
+## Seconds the death burn takes. Longer than the player's burn so the
+## disintegration is readable; the corpse stays gone until the player respawns.
+@export var death_dissolve_duration: float = 2.5
+## Matches HealthComponent: no regen until this long after the last hit.
+@export var health_regen_delay: float = HealthComponent.REGEN_DELAY
+## Matches HealthComponent: health per second once the delay has elapsed.
+@export var health_regen_rate: float = HealthComponent.REGEN_RATE
 
 @export_group("Animation")
 @export var idle_animation: StringName = &"idle"
@@ -138,6 +143,8 @@ var _spawn_transform: Transform3D
 ## erodes before the 5% death threshold.
 var health: float = 0.0
 var _is_dead: bool = false
+## Delays regen after a hit, exactly like the player's HealthComponent.
+var _health_regen_timer: float = 0.0
 ## Tracks the local player's death so degen only revives after they respawn.
 var _player_was_dead: bool = false
 
@@ -164,8 +171,10 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		_check_player_respawn()
 		return
-	# Damage erodes the body before death, using the same shader as players.
-	DeathDissolve.sync_health(self, health, max_health)
+	_tick_health_regen(delta)
+	# Erode from the first point of damage (start=1.0) but stop at half the body
+	# (peak=0.5) while alive, so degen stays readable without a health bar.
+	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5)
 	_respawn_if_fallen()
 	# The player can leave through their own exit_vehicle() (death, respawn,
 	# match end). Drop the stale rider so degen stops reading input on its own.
@@ -372,11 +381,21 @@ func take_damage(amount: float, source: Node = null, is_bullet: bool = false) ->
 	# on `source == rider` here: storm damage is sourced from the player and
 	# still has to chew through the mount.
 	health = maxf(0.0, health - amount)
-	DeathDissolve.sync_health(self, health, max_health)
+	_health_regen_timer = health_regen_delay
+	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5)
 	if is_bullet:
 		_play_hit_confetti()
 	if health <= max_health * death_health_fraction:
 		_die()
+
+
+## Mirrors HealthComponent.tick(): wait after a hit, then heal at the same rate
+## as the player. Without this the mount feels far squishier than the rider even
+## though both pools are the same size.
+func _tick_health_regen(delta: float) -> void:
+	_health_regen_timer = maxf(0.0, _health_regen_timer - delta)
+	if _health_regen_timer <= 0.0 and health < max_health:
+		health = minf(max_health, health + health_regen_rate * delta)
 
 
 func _die() -> void:
@@ -419,6 +438,7 @@ func _die() -> void:
 func _revive_degen() -> void:
 	_is_dead = false
 	health = max_health
+	_health_regen_timer = 0.0
 	DeathDissolve.restore(self)
 	collision_layer = 4
 	collision_mask = 1
