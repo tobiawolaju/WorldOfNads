@@ -1024,16 +1024,39 @@ func _perform_pickup_request() -> void:
 		if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
 			_use_held_weapon()
 			return
+		_clear_grab_highlight()
+		if _try_pickup_weapon():
+			return
+		if _try_pickup_local():
+			return
+		if _try_pickup():
+			return
+		return
 	elif selected_inventory_slot == InventorySlot.HAND:
 		if _is_local_holding_pickup():
 			_drop_local_pickup()
 			return
+		if _is_local_holding_chicken():
+			_drop_object()
+			return
+		_clear_grab_highlight()
+		if _try_start_climb_offer():
+			return
+		if _try_pickup_local():
+			return
+		if _try_pickup():
+			return
+		return
 	elif selected_inventory_slot == InventorySlot.POWERUP:
 		if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
 			_use_held_power_up()
 			return
+		_clear_grab_highlight()
+		if _try_pickup_local():
+			return
+		return
 
-	# Fallback for legacy behavior / nothing selected in active slot.
+	# Fallback (should be rare): try active actions then grabs
 	if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
 		_use_held_weapon()
 		return
@@ -1046,8 +1069,6 @@ func _perform_pickup_request() -> void:
 	if _is_local_holding_chicken():
 		_drop_object()
 		return
-	# The grab prompt is about to act on the highlighted item: drop the outline
-	# immediately so the click feels responsive.
 	_clear_grab_highlight()
 	if _try_start_climb_offer():
 		return
