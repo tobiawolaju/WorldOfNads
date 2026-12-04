@@ -2652,7 +2652,9 @@ func _dismount_before_power_up() -> void:
 		return
 	if riding_vehicle.has_method("exit_ride"):
 		riding_vehicle.call("exit_ride")
-	else:
+	# The vehicle may have had a stale rider and skipped the callback; make sure
+	# the player is detached either way.
+	if riding_vehicle != null and is_instance_valid(riding_vehicle):
 		exit_vehicle()
 
 # Uses the held power-up pickup: it is consumed here and teleports to a random
