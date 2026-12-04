@@ -75,6 +75,17 @@ enum Lod {
 @export var generate_props: bool = true
 @export var grass_per_chunk: int = 64
 @export var rocks_per_chunk: int = 10
+## Grass material (default: res://grss.tres).
+@export var grass_material: Material
+## Grass mesh (default: busyland grass blade mesh). If null, uses a billboard quad.
+@export var grass_mesh_resource: Mesh
+## Height range where grass is visible (grss.tres shader params).
+@export var grass_start_height: float = 0.4
+@export var grass_end_height: float = 30.0
+## Grass density multiplier on web/mobile.
+@export var grass_web_density: float = 0.6
+## Rock density multiplier on web/mobile.
+@export var rock_web_density: float = 0.7
 
 @export_group("POIs")
 ## When true, generates procedural POI compounds at the default layout.
@@ -200,20 +211,30 @@ func _setup_materials() -> void:
 		_terrain_material = fallback
 	_apply_terrain_shader_params()
 
-	var grass_tex := load("res://assets/models/lowpoly_grass_0.png") as Texture2D
-	_grass_material = StandardMaterial3D.new()
-	_grass_material.albedo_texture = grass_tex
-	_grass_material.albedo_color = Color(0.85, 1.0, 0.72, 1.0)
-	_grass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	_grass_material.alpha_scissor_threshold = 0.5
-	_grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_grass_material.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	_grass_material.billboard_keep_scale = true
-	_grass_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	_grass_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	# lowpoly_grass_0.png is a sprite sheet of several clumps. Mapping the whole
-	# sheet onto each billboard turns one quad into a small grass patch, which
-	# reads denser than a single clump for the same instance count.
+	# Grass uses the exported material (default: res://grss.tres, busyland grass shader).
+	var base_grass: Material = grass_material
+	if base_grass == null:
+		base_grass = load("res://grss.tres") as Material
+	if base_grass != null:
+		_grass_material = base_grass.duplicate() as Material
+		var gmat := _grass_material as ShaderMaterial
+		if gmat:
+			gmat.set_shader_parameter("grass_start_height", grass_start_height)
+			gmat.set_shader_parameter("grass_end_height", grass_end_height)
+	else:
+		# Fallback: simple billboard grass.
+		var grass_tex := load("res://assets/models/lowpoly_grass_0.png") as Texture2D
+		var gm := StandardMaterial3D.new()
+		gm.albedo_texture = grass_tex
+		gm.albedo_color = Color(0.85, 1.0, 0.72, 1.0)
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		gm.alpha_scissor_threshold = 0.5
+		gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		gm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		gm.billboard_keep_scale = true
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_grass_material = gm
 
 
 func _apply_terrain_shader_params() -> void:
@@ -255,10 +276,18 @@ func _setup_meshes() -> void:
 	_rock_mesh.radius = 0.6
 	_rock_mesh.height = 0.9
 
-	_grass_mesh = QuadMesh.new()
-	_grass_mesh.orientation = PlaneMesh.FACE_Z
-	_grass_mesh.size = Vector2(0.9, 0.9)
-	_grass_mesh.center_offset = Vector3(0.0, 0.45, 0.0)
+	_grass_mesh = null
+	if grass_mesh_resource != null:
+		_grass_mesh = grass_mesh_resource
+	else:
+		# Busyland grass blade mesh (pairs with res://grss.tres).
+		_grass_mesh = load("res://scenes/busyland/res/ArrayMesh_icsd6.res") as Mesh
+	if _grass_mesh == null:
+		var q := QuadMesh.new()
+		q.orientation = PlaneMesh.FACE_Z
+		q.size = Vector2(0.9, 0.9)
+		q.center_offset = Vector3(0.0, 0.45, 0.0)
+		_grass_mesh = q
 
 
 func _collect_authored_poi_nodes() -> Array[Node3D]:
@@ -641,8 +670,8 @@ func _add_props(
 	var grass_count := grass_per_chunk
 	var rock_count := rocks_per_chunk
 	if OS.has_feature("web") or OS.has_feature("mobile"):
-		grass_count = int(float(grass_count) * 0.6)
-		rock_count = int(float(rock_count) * 0.7)
+		grass_count = int(float(grass_count) * grass_web_density)
+		rock_count = int(float(rock_count) * rock_web_density)
 
 	if grass_count > 0:
 		var grass_transforms: Array[Transform3D] = []

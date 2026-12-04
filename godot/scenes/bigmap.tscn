@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" uid="uid://bminrprk3phdn" path="res://scripts/map/MapChunkStreamer.gd" id="1_streamer"]
 [ext_resource type="PackedScene" path="res://scenes/map/PoiCompound.tscn" id="2_poi"]
-[ext_resource type="Material" path="res://terrin.tres" id="3_terrain"]
 
 [node name="BigMap" type="Node3D" unique_id=1178081947]
 script = ExtResource("1_streamer")
