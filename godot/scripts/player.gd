@@ -227,7 +227,8 @@ var _ride_saved_mask: int = 0
 ## Cached rideable vehicles (group "rideable"), rebuilt when the tree changes.
 var _rideables: Array[Node3D] = []
 var _rideables_dirty: bool = true
-var held_local_pickup: RigidBody3D = null
+var held_local_pickup: RigidBody3D = null ## hand/objective (chicken)
+var held_powerup_pickup: RigidBody3D = null
 ## The power-up granted by the currently carried pickup (LocalPickup.PowerUpMode).
 var held_power_up_mode: int = LocalPickup.PowerUpMode.NONE
 ## Timed power-up that is currently running (LocalPickup.PowerUpMode), or NONE.
@@ -1017,23 +1018,30 @@ func _perform_pickup_request() -> void:
 	if _is_smoke_active():
 		_try_drop_smoke_cloud()
 		return
-	# A held weapon is spent with the Action button: one charge per press, no
-	# timer. Weapons and power-ups occupy the same slot, so only one is active.
+
+	# Slot-aware action: use selected inventory slot.
+	if selected_inventory_slot == InventorySlot.RANGED or selected_inventory_slot == InventorySlot.MELEE:
+		if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
+			_use_held_weapon()
+			return
+	elif selected_inventory_slot == InventorySlot.HAND:
+		if _is_local_holding_pickup():
+			_drop_local_pickup()
+			return
+	elif selected_inventory_slot == InventorySlot.POWERUP:
+		if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
+			_use_held_power_up()
+			return
+
+	# Fallback for legacy behavior / nothing selected in active slot.
 	if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
 		_use_held_weapon()
 		return
-	# A held power-up counts as "carried" even without a pickup instance (the
-	# reveal action can grant one directly), so the Action button uses it too.
-	if _is_local_holding_pickup() or held_power_up_mode != LocalPickup.PowerUpMode.NONE:
-		# A held power-up is USED, not dropped: it vanishes and recycles to a
-		# random far-away spot on the map (effects are not implemented yet).
-		# The objective chicken and plain NONE-mode pickups are dropped instead.
-		if _is_objective_item_mode(held_power_up_mode):
-			_drop_local_pickup()
-		elif held_power_up_mode != LocalPickup.PowerUpMode.NONE:
-			_use_held_power_up()
-		else:
-			_drop_local_pickup()
+	if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
+		_use_held_power_up()
+		return
+	if _is_local_holding_pickup():
+		_drop_local_pickup()
 		return
 	if _is_local_holding_chicken():
 		_drop_object()
@@ -2137,13 +2145,15 @@ func _try_pickup_local() -> bool:
 			return false
 	if not target.has_method("pick_up") or not target.pick_up(self):
 		return false
-	held_local_pickup = target
 	last_pickup_request_ms = now
 	var mode_value = target.get("power_up_mode")
-	held_power_up_mode = int(mode_value) if mode_value != null else LocalPickup.PowerUpMode.NONE
+	var mode := int(mode_value) if mode_value != null else LocalPickup.PowerUpMode.NONE
 	if is_objective:
+		held_local_pickup = target
 		selected_inventory_slot = InventorySlot.HAND
 	else:
+		held_powerup_pickup = target
+		held_power_up_mode = mode
 		selected_inventory_slot = InventorySlot.POWERUP
 	_update_hud_power_up()
 	_update_hud_inventory()
@@ -2528,10 +2538,36 @@ func _drop_weapon_on_death() -> void:
 	_clear_held_weapon(true)
 
 func _drop_local_pickup() -> void:
-	var item := held_local_pickup
-	held_local_pickup = null
-	held_power_up_mode = LocalPickup.PowerUpMode.NONE
+	var drop_hand := selected_inventory_slot == InventorySlot.HAND and _is_local_holding_pickup()
+	var drop_powerup := selected_inventory_slot == InventorySlot.POWERUP and held_powerup_pickup != null and is_instance_valid(held_powerup_pickup)
+	var item: RigidBody3D = null
+	if drop_hand:
+		item = held_local_pickup
+		held_local_pickup = null
+		# only clear chicken mode if no powerup pickup remains; keep powerup mode for powerup slot
+		if held_powerup_pickup == null or not is_instance_valid(held_powerup_pickup):
+			if _is_objective_item_mode(held_power_up_mode):
+				held_power_up_mode = LocalPickup.PowerUpMode.NONE
+	elif drop_powerup:
+		item = held_powerup_pickup
+		held_powerup_pickup = null
+		if not _is_local_holding_pickup():
+			held_power_up_mode = LocalPickup.PowerUpMode.NONE
+		else:
+			# keep chicken mode if chicken still held
+			var hm = held_local_pickup.get("power_up_mode") if held_local_pickup != null and is_instance_valid(held_local_pickup) else null
+			held_power_up_mode = int(hm) if hm != null else LocalPickup.PowerUpMode.NONE
+	else:
+		# fallback: prefer hand objective, then powerup
+		if _is_local_holding_pickup():
+			item = held_local_pickup
+			held_local_pickup = null
+		elif held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
+			item = held_powerup_pickup
+			held_powerup_pickup = null
+		held_power_up_mode = LocalPickup.PowerUpMode.NONE
 	_update_hud_power_up()
+	_update_hud_inventory()
 	if item == null or not is_instance_valid(item):
 		return
 	if not item.has_method("drop"):
@@ -2548,17 +2584,23 @@ func _drop_local_pickup() -> void:
 # camera direction, and unlike a used power-up it is never recycled to a random
 # map spot. The holder is stripped of the pickup and its HUD slot.
 func _drop_power_up_at_death() -> void:
-	var item := held_local_pickup
+	var items: Array[RigidBody3D] = []
+	if held_local_pickup != null and is_instance_valid(held_local_pickup):
+		items.append(held_local_pickup)
+	if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
+		items.append(held_powerup_pickup)
 	held_local_pickup = null
+	held_powerup_pickup = null
 	held_power_up_mode = LocalPickup.PowerUpMode.NONE
 	_update_hud_power_up()
-	if item == null or not is_instance_valid(item):
-		return
-	if not item.has_method("drop"):
-		return
-	# Drop straight down from the death position so it rests exactly there.
-	item.global_position = global_position
-	item.drop(Vector3.ZERO)
+	_update_hud_inventory()
+	for item in items:
+		if item == null or not is_instance_valid(item):
+			continue
+		if not item.has_method("drop"):
+			continue
+		item.global_position = global_position
+		item.drop(Vector3.ZERO)
 
 # The server-tracked id of the pickup the local player is carrying, or "".
 func _held_local_item_id() -> String:
@@ -2572,12 +2614,25 @@ func _held_local_item_id() -> String:
 # snatched). Drop the local claim silently — no drop_request, the server already
 # decided who has it, and it will broadcast the item's new spot.
 func release_item_if_holding(item_id: String) -> void:
-	if held_local_pickup != null and is_instance_valid(held_local_pickup):
-		if _held_local_item_id() == item_id:
+	if held_local_pickup != null and is_instance_valid(held_local_pickup) and held_local_pickup.has_method("server_item_id"):
+		if String(held_local_pickup.call("server_item_id")) == item_id:
 			var item := held_local_pickup
 			held_local_pickup = null
-			held_power_up_mode = LocalPickup.PowerUpMode.NONE
+			if held_powerup_pickup == null or not is_instance_valid(held_powerup_pickup):
+				held_power_up_mode = LocalPickup.PowerUpMode.NONE
 			_update_hud_power_up()
+			_update_hud_inventory()
+			if item.has_method("release_silently"):
+				item.call("release_silently")
+			return
+	if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup) and held_powerup_pickup.has_method("server_item_id"):
+		if String(held_powerup_pickup.call("server_item_id")) == item_id:
+			var item := held_powerup_pickup
+			held_powerup_pickup = null
+			if held_local_pickup == null or not is_instance_valid(held_local_pickup):
+				held_power_up_mode = LocalPickup.PowerUpMode.NONE
+			_update_hud_power_up()
+			_update_hud_inventory()
 			if item.has_method("release_silently"):
 				item.call("release_silently")
 			return
@@ -2601,14 +2656,23 @@ func release_item_if_holding(item_id: String) -> void:
 # far-away spot on the map instead of being dropped at the player's feet, then
 # its effect is applied.
 func _use_held_power_up() -> void:
+	var item := held_powerup_pickup
 	var mode := held_power_up_mode
-	var item := held_local_pickup
-	held_local_pickup = null
-	held_power_up_mode = LocalPickup.PowerUpMode.NONE
+	if item != null and is_instance_valid(item):
+		var pmv = item.get("power_up_mode")
+		mode = int(pmv) if pmv != null else mode
+	held_powerup_pickup = null
+	# If chicken is still held, don't wipe its mode; otherwise clear.
+	if held_local_pickup == null or not is_instance_valid(held_local_pickup):
+		held_power_up_mode = LocalPickup.PowerUpMode.NONE
+	else:
+		var hm = held_local_pickup.get("power_up_mode")
+		held_power_up_mode = int(hm) if hm != null else LocalPickup.PowerUpMode.NONE
 	# Activate before refreshing the HUD so the caption can switch straight to the
 	# running effect instead of flashing GRAB for a frame.
 	_activate_power_up(mode)
 	_update_hud_power_up()
+	_update_hud_inventory()
 	if item == null or not is_instance_valid(item):
 		return
 	# The SERVER owns where a used power-up reappears, so this only releases the
@@ -3450,26 +3514,32 @@ func _update_hud_inventory() -> void:
 	var hand_icon: Texture2D = null
 	var hand_count := ""
 	var hand_empty := true
-	if _is_local_holding_pickup() and _is_objective_item_mode(held_power_up_mode):
-		hand_title = "CHKN"
-		hand_empty = false
-		if ResourceLoader.exists("res://assets/img/chick.png"):
-			hand_icon = load("res://assets/img/chick.png")
-	elif _is_local_holding_pickup():
-		hand_title = "ITEM"
+	if _is_local_holding_pickup():
+		if held_local_pickup != null and is_instance_valid(held_local_pickup):
+			var hm = held_local_pickup.get("power_up_mode")
+			var hmi := int(hm) if hm != null else LocalPickup.PowerUpMode.NONE
+			if _is_objective_item_mode(hmi):
+				hand_title = "CHKN"
+				if ResourceLoader.exists("res://assets/img/chick.png"):
+					hand_icon = load("res://assets/img/chick.png")
+			else:
+				hand_title = "ITEM"
+		else:
+			hand_title = "ITEM"
 		hand_empty = false
 
 	var power_title := "PWR"
 	var power_icon: Texture2D = null
 	var power_count := ""
-	var power_empty := held_power_up_mode == LocalPickup.PowerUpMode.NONE or _is_objective_item_mode(held_power_up_mode)
+	var powerup_mode := held_power_up_mode
+	if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
+		var pm = held_powerup_pickup.get("power_up_mode")
+		powerup_mode = int(pm) if pm != null else powerup_mode
+	var power_empty := powerup_mode == LocalPickup.PowerUpMode.NONE or _is_objective_item_mode(powerup_mode) or held_powerup_pickup == null or not is_instance_valid(held_powerup_pickup)
 	if not power_empty:
-		power_title = LocalPickup.POWER_UP_LABELS.get(held_power_up_mode, "PWR")
+		power_title = LocalPickup.POWER_UP_LABELS.get(powerup_mode, "PWR")
 		if power_title.length() > 4:
 			power_title = power_title.substr(0, 4)
-		if held_local_pickup != null and is_instance_valid(held_local_pickup) and held_local_pickup.has_method("power_up_color"):
-			# no icon, but keep title; color handled by selection border
-			pass
 
 	hud.call("set_slot", 0, ranged_icon, ranged_count, ranged_empty, ranged_title)
 	hud.call("set_slot", 1, melee_icon, melee_count, melee_empty, melee_title)
@@ -3488,29 +3558,32 @@ func _update_hud_power_up() -> void:
 	var duration := 0.0
 	var uses_left := -1
 	var uses_total := 0
-	if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
-		# Weapons show one shared 4-letter action word and drain the ring by
-		# charges instead of time.
-		label = LocalPickup2.ACTION_CAPTION
-		color = LocalPickup2.ACTION_COLOR
-		duration = 0.0
-		uses_left = held_weapon_uses
-		uses_total = held_weapon_max_uses
-	elif held_power_up_mode != LocalPickup.PowerUpMode.NONE:
-		if _is_objective_item_mode(held_power_up_mode):
-			# The objective chicken is carried, never used: the Action button is a
-			# plain white DROP, with no effect ring.
+	var selected := selected_inventory_slot
+	if selected == InventorySlot.RANGED or selected == InventorySlot.MELEE:
+		if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
+			label = LocalPickup2.ACTION_CAPTION
+			color = LocalPickup2.ACTION_COLOR
+			duration = 0.0
+			uses_left = held_weapon_uses
+			uses_total = held_weapon_max_uses
+	elif selected == InventorySlot.HAND:
+		if _is_local_holding_pickup():
 			label = "DROP"
 			color = Color.WHITE
 			duration = 0.0
-		else:
-			if held_local_pickup != null and is_instance_valid(held_local_pickup) and held_local_pickup.has_method("power_up_label"):
-				label = str(held_local_pickup.call("power_up_label"))
-				color = held_local_pickup.call("power_up_color")
+	elif selected == InventorySlot.POWERUP:
+		var pmode := held_power_up_mode
+		if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
+			var pmv = held_powerup_pickup.get("power_up_mode")
+			pmode = int(pmv) if pmv != null else pmode
+		if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup) and pmode != LocalPickup.PowerUpMode.NONE and not _is_objective_item_mode(pmode):
+			if held_powerup_pickup.has_method("power_up_label"):
+				label = str(held_powerup_pickup.call("power_up_label"))
+				color = held_powerup_pickup.call("power_up_color")
 			else:
-				label = LocalPickup.POWER_UP_LABELS.get(held_power_up_mode, "")
-				color = LocalPickup.POWER_UP_COLORS.get(held_power_up_mode, Color.WHITE)
-			duration = _timed_duration_for(held_power_up_mode)
+				label = LocalPickup.POWER_UP_LABELS.get(pmode, "")
+				color = LocalPickup.POWER_UP_COLORS.get(pmode, Color.WHITE)
+			duration = _timed_duration_for(pmode)
 	buttons.call("show_power_up", label, color, duration, uses_left, uses_total)
 	_update_hud_inventory()
 
