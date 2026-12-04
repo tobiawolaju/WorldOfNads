@@ -393,6 +393,8 @@ func _die() -> void:
 		# rider reference. Detach them so a dead mount cannot keep them parked.
 		var player := _local_player_node()
 		if player != null and "riding_vehicle" in player and player.get("riding_vehicle") == self:
+			player.scale = _rider_original_scale
+			player.global_position = get_exit_position()
 			if player.has_method("exit_vehicle"):
 				player.call("exit_vehicle")
 	_is_following = false
