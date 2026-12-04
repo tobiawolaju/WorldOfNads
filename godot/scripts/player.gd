@@ -1074,11 +1074,11 @@ func _input(event: InputEvent) -> void:
 			return
 
 	# --- INVENTORY SWITCH ---
-	# The "switch" action moves the inventory selection left-to-right. It is
+	# The "switchkey" action moves the inventory selection left-to-right. It is
 	# keyboard/gamepad only; touch users tap the slots directly.
 	if _is_movement_allowed() \
 	and not DisplayServer.is_touchscreen_available() \
-	and event.is_action_pressed("switch"):
+	and event.is_action_pressed("switchkey"):
 		_cycle_inventory_slot(1)
 		get_viewport().set_input_as_handled()
 		return
