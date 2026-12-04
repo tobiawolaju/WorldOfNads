@@ -539,12 +539,13 @@ func _build_chunk(cx: int, cz: int, lod: int) -> Node3D:
 			var i1 := i0 + 1
 			var i2 := i0 + row
 			var i3 := i2 + 1
+			# Counter-clockwise winding when viewed from above (+Y).
 			indices.append(i0)
-			indices.append(i2)
-			indices.append(i1)
 			indices.append(i1)
 			indices.append(i2)
+			indices.append(i1)
 			indices.append(i3)
+			indices.append(i2)
 
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
