@@ -85,6 +85,8 @@ enum Lod {
 @export var poi_container: NodePath = NodePath("POIs")
 
 @export_group("Editor")
+## Show a full terrain preview in the editor.
+@export var editor_preview: bool = true
 ## Toggle in editor to rebuild the terrain preview after changing exports.
 @export var editor_rebuild: bool = false:
 	set(v):
@@ -97,7 +99,7 @@ var _half_x: float = 0.0
 var _half_z: float = 0.0
 var _hill_noise: FastNoiseLite
 var _detail_noise: FastNoiseLite
-var _terrain_material: StandardMaterial3D
+var _terrain_material: Material
 var _grass_material: StandardMaterial3D
 var _rock_material: StandardMaterial3D
 var _poi_material: StandardMaterial3D
@@ -133,7 +135,8 @@ func _ready() -> void:
 
 	if Engine.is_editor_hint():
 		# Editor preview: build the full map so terrain/POIs are visible while editing.
-		_build_all_chunks()
+		if editor_preview:
+			_build_all_chunks()
 		return
 
 	if streaming_enabled:
@@ -197,6 +200,21 @@ func _setup_materials() -> void:
 		_terrain_material = fallback
 	_apply_terrain_shader_params()
 
+	var grass_tex := load("res://assets/models/lowpoly_grass_0.png") as Texture2D
+	_grass_material = StandardMaterial3D.new()
+	_grass_material.albedo_texture = grass_tex
+	_grass_material.albedo_color = Color(0.85, 1.0, 0.72, 1.0)
+	_grass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	_grass_material.alpha_scissor_threshold = 0.5
+	_grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_grass_material.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	_grass_material.billboard_keep_scale = true
+	_grass_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	_grass_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# lowpoly_grass_0.png is a sprite sheet of several clumps. Mapping the whole
+	# sheet onto each billboard turns one quad into a small grass patch, which
+	# reads denser than a single clump for the same instance count.
+
 
 func _apply_terrain_shader_params() -> void:
 	var mat := _terrain_material as ShaderMaterial
@@ -215,20 +233,6 @@ func _apply_terrain_shader_params() -> void:
 	mat.set_shader_parameter("grass_patch_scale", terrain_grass_patch_scale)
 	mat.set_shader_parameter("cliff_start", terrain_cliff_start)
 	mat.set_shader_parameter("cliff_hardness", terrain_cliff_hardness)
-	var grass_tex := load("res://assets/models/lowpoly_grass_0.png") as Texture2D
-	_grass_material = StandardMaterial3D.new()
-	_grass_material.albedo_texture = grass_tex
-	_grass_material.albedo_color = Color(0.85, 1.0, 0.72, 1.0)
-	_grass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	_grass_material.alpha_scissor_threshold = 0.5
-	_grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_grass_material.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	_grass_material.billboard_keep_scale = true
-	_grass_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	_grass_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	# lowpoly_grass_0.png is a sprite sheet of several clumps. Mapping the whole
-	# sheet onto each billboard turns one quad into a small grass patch, which
-	# reads denser than a single clump for the same instance count.
 
 	_rock_material = StandardMaterial3D.new()
 	_rock_material.albedo_color = Color(0.43, 0.43, 0.40, 1.0)
