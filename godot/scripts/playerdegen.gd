@@ -520,7 +520,7 @@ func _die() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	remove_from_group(&"los_target")
-	DeathDissolve.begin(self, death_dissolve_duration)
+	DeathDissolve.begin(self, death_dissolve_duration, Tween.EASE_IN_OUT, true)
 
 
 ## Brings degen back only after the local player has died and respawned. The

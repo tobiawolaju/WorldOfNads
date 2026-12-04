@@ -211,7 +211,8 @@ static func sync_health(player: Node3D, health: float, max_health: float,
 
 ## Starts the death burn, carrying on from wherever health left the body. Safe to
 ## call on a player that is already dissolving.
-static func begin(player: Node3D, duration: float = DEFAULT_DURATION) -> void:
+static func begin(player: Node3D, duration: float = DEFAULT_DURATION,
+		ease_type: int = Tween.EASE_OUT, use_world_space: bool = false) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	# A Tween needs a scene tree, and a player outside one is not being rendered
@@ -223,7 +224,7 @@ static func begin(player: Node3D, duration: float = DEFAULT_DURATION) -> void:
 	if player.has_meta(_DEATH_META):
 		return
 
-	var materials := _ensure_swapped(player)
+	var materials := _ensure_swapped(player, use_world_space)
 	if materials.is_empty():
 		return
 
@@ -234,12 +235,10 @@ static func begin(player: Node3D, duration: float = DEFAULT_DURATION) -> void:
 	var tween := player.create_tween()
 	tween.set_parallel(true)
 	for material in materials:
-		# Ease *out*, not in. With EASE_IN a quadratic curve keeps `dissolve` at
-		# ~0 for the first 40% of the duration, which reads as a delay: the body
-		# stands there untouched and then suddenly vanishes. EASE_OUT front-loads
-		# the burn so it responds on the frame you die and leaves embers behind.
+		# Players use EASE_OUT so the burn responds on the death frame and leaves
+		# embers. A mount can pass EASE_IN_OUT for a more even, readable burn.
 		tween.tween_property(material, "shader_parameter/dissolve", 1.0, duration) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			.set_trans(Tween.TRANS_QUAD).set_ease(ease_type)
 
 	# The floating name tag is not a mesh, so without this it would hang in the
 	# air over an empty spot for the length of the respawn.
@@ -286,7 +285,7 @@ static func restore(player: Node3D) -> void:
 
 ## Swaps every mesh onto the burn material, once. Meshes already swapped keep the
 ## material they have, so an in-progress burn is never reset back to solid.
-static func _ensure_swapped(player: Node3D) -> Array[ShaderMaterial]:
+static func _ensure_swapped(player: Node3D, use_world_space: bool = false) -> Array[ShaderMaterial]:
 	var materials: Array[ShaderMaterial] = []
 	for child in player.find_children("*", "MeshInstance3D", true, false):
 		var mesh := child as MeshInstance3D
@@ -308,7 +307,7 @@ static func _ensure_swapped(player: Node3D) -> Array[ShaderMaterial]:
 		if source == null:
 			source = _surface_material(mesh)
 
-		var dissolve := _build_material(source)
+		var dissolve := _build_material(source, use_world_space)
 		mesh.set_meta(_ORIGINAL_META, override_material)
 		mesh.set_meta(_DISSOLVE_META, dissolve)
 		mesh.material_override = dissolve
@@ -403,7 +402,7 @@ static func _restore_after_heal(player: Node3D) -> void:
 
 ## Mirrors whatever the mesh was drawn with, because the swap happens on screen
 ## and a colour change at t=0 would read as a glitch rather than an effect.
-static func _build_material(source: Material) -> ShaderMaterial:
+static func _build_material(source: Material, use_world_space: bool = false) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER_UNSHADED if _is_unshaded_source(source) else SHADER
 
@@ -434,6 +433,10 @@ static func _build_material(source: Material) -> ShaderMaterial:
 	material.set_shader_parameter("roughness", roughness)
 	material.set_shader_parameter("metallic", metallic)
 	material.set_shader_parameter("edge_color", EDGE_COLOR)
+	# Object-space noise is per-mesh, so a small eye mesh and a large body mesh
+	# erode at visibly different rates. World-space noise spans both, keeping the
+	# burn even across a mount's separate body/eye meshes.
+	material.set_shader_parameter("use_world_space", use_world_space)
 	# Start solid; the tween does the rest.
 	material.set_shader_parameter("dissolve", 0.0)
 	if albedo_texture != null:
