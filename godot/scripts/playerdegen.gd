@@ -34,6 +34,9 @@ const CLIMB_PUSH_TIME: float = 0.18
 const CLIMB_REATTACH_COOLDOWN: float = 0.5
 const CLIMB_MESH_YAW_OFFSET: float = PI
 
+## How often degen checks the storm zone. Mirrors StormDamageComponent.
+const STORM_CHECK_INTERVAL: float = 0.1
+
 @export_group("Input")
 ## Allow degen to read input: rider movement/jump/slide, plus the idle crouch
 ## toggle while unridden. Unridden degen still ignores movement and jump input.
@@ -107,6 +110,7 @@ const CLIMB_MESH_YAW_OFFSET: float = PI
 @onready var _collision_shape: CollisionShape3D = $CollisionShape3D
 @onready var _area_collision_shape: CollisionShape3D = get_node_or_null("Area3D/CollisionShape3D") as CollisionShape3D
 @onready var _hit_confetti: GPUParticles3D = get_node_or_null("HitConfetti") as GPUParticles3D
+@onready var _health_label: Label3D = get_node_or_null("Label3D") as Label3D
 
 var _current_anim: StringName = &""
 var _warned_missing: Dictionary = {}
@@ -145,6 +149,11 @@ var health: float = 0.0
 var _is_dead: bool = false
 ## Delays regen after a hit, exactly like the player's HealthComponent.
 var _health_regen_timer: float = 0.0
+## Storm zone check/accumulator, mirroring StormDamageComponent.
+var _storm_check_timer: float = 0.0
+var _storm_damage_accumulator: float = 0.0
+## Last percentage shown on the name plate, so the label only changes on a hit.
+var _last_health_pct: int = -1
 ## Tracks the local player's death so degen only revives after they respawn.
 var _player_was_dead: bool = false
 
@@ -161,6 +170,7 @@ func _ready() -> void:
 	_lift_above_collision_bottom()
 	_play_animation(idle_animation)
 	health = max_health
+	_update_health_label()
 	add_to_group(&"los_target")
 	DeathDissolve.prewarm(self)
 	if not ride_group.is_empty():
@@ -172,6 +182,7 @@ func _physics_process(delta: float) -> void:
 		_check_player_respawn()
 		return
 	_tick_health_regen(delta)
+	_update_health_label()
 	# Erode from the first point of damage (start=1.0) but stop at half the body
 	# (peak=0.5) while alive, so degen stays readable without a health bar.
 	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5, 0.35)
@@ -198,6 +209,9 @@ func _physics_process(delta: float) -> void:
 	if ridden:
 		_is_following = false
 		_follow_target = null
+		# A mount that was docked in a van is no longer docked once ridden.
+		_docked_van = null
+		_docked_in_seat = false
 		if input_enabled:
 			input_dir = _read_move_input()
 			move_direction = _move_direction_from_input(input_dir)
@@ -234,6 +248,7 @@ func _physics_process(delta: float) -> void:
 		if dock_target != null:
 			_docked_van = player_vehicle
 			_docked_in_seat = true
+			_storm_damage_accumulator = 0.0
 			_is_following = false
 			if _is_climbing:
 				end_climb(_climb_surface, false)
@@ -276,6 +291,7 @@ func _physics_process(delta: float) -> void:
 		if input_enabled:
 			slide_now = Input.is_action_just_pressed("slide")
 
+	_tick_storm_damage(delta)
 	is_local = ridden or _is_following or _is_climbing
 
 	if not ridden and not _is_following and _is_climbing:
@@ -382,6 +398,7 @@ func take_damage(amount: float, source: Node = null, is_bullet: bool = false) ->
 	# source, and it must still hurt the mount when it is aimed at the mount.
 	health = maxf(0.0, health - amount)
 	_health_regen_timer = health_regen_delay
+	_update_health_label()
 	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5, 0.35)
 	if is_bullet:
 		_play_hit_confetti()
@@ -398,11 +415,82 @@ func _tick_health_regen(delta: float) -> void:
 		health = minf(max_health, health + health_regen_rate * delta)
 
 
+## Storm damage runs independently of the player: degen burns outside the eye
+## whether it is ridden or following. Docked-in-van degen is sheltered.
+func _tick_storm_damage(delta: float) -> void:
+	_storm_check_timer += delta
+	if _storm_check_timer < STORM_CHECK_INTERVAL:
+		return
+	_storm_check_timer = 0.0
+	if _docked_in_seat:
+		_storm_damage_accumulator = 0.0
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
+	var storm_eye := tree.get_first_node_in_group(&"storm_eye")
+	if storm_eye == null:
+		_storm_damage_accumulator = 0.0
+		return
+	var radius := 0.0
+	if storm_eye.has_method("get_storm_radius"):
+		radius = float(storm_eye.call("get_storm_radius"))
+	elif storm_eye.get("cylinder_radius") != null:
+		radius = float(storm_eye.get("cylinder_radius"))
+	var center := Vector2.ZERO
+	if storm_eye.has_method("get_storm_center"):
+		center = Vector2(storm_eye.call("get_storm_center"))
+	elif storm_eye is Node3D:
+		var eye_3d := storm_eye as Node3D
+		center = Vector2(eye_3d.global_position.x, eye_3d.global_position.z)
+	var dps := 0.0
+	if storm_eye.has_method("get_damage_per_second"):
+		dps = float(storm_eye.call("get_damage_per_second"))
+	elif storm_eye.get("damage_per_second") != null:
+		dps = float(storm_eye.get("damage_per_second"))
+	if dps <= 0.0:
+		_storm_damage_accumulator = 0.0
+		return
+	var pos_2d := Vector2(global_position.x, global_position.z)
+	if pos_2d.distance_to(center) <= radius:
+		_storm_damage_accumulator = 0.0
+		return
+	_storm_damage_accumulator += dps * STORM_CHECK_INTERVAL
+	if _storm_damage_accumulator < 1.0:
+		return
+	var dmg := int(_storm_damage_accumulator)
+	_storm_damage_accumulator -= float(dmg)
+	take_damage(float(dmg), null)
+
+
+## Keeps the name plate readable as a health readout; degen has no HUD bar.
+func _update_health_label() -> void:
+	if _health_label == null:
+		return
+	if _is_dead:
+		_health_label.visible = false
+		return
+	_health_label.visible = true
+	var pct := 0
+	if max_health > 0.0:
+		pct = int(round(health / max_health * 100.0))
+	if pct == _last_health_pct:
+		return
+	_last_health_pct = pct
+	_health_label.text = "DEGEN %d%%" % pct
+	if pct <= 25:
+		_health_label.modulate = Color(1.0, 0.45, 0.45, 1.0)
+	else:
+		_health_label.modulate = Color.WHITE
+
+
 func _die() -> void:
 	if _is_dead:
 		return
 	_is_dead = true
 	health = 0.0
+	_storm_damage_accumulator = 0.0
+	_update_health_label()
 	_player_was_dead = _is_local_player_dead()
 	# Drop the rider before the body starts burning, so they are not parked on a
 	# dying mount and their collision is restored.
@@ -439,6 +527,9 @@ func _revive_degen() -> void:
 	_is_dead = false
 	health = max_health
 	_health_regen_timer = 0.0
+	_storm_check_timer = 0.0
+	_storm_damage_accumulator = 0.0
+	_update_health_label()
 	DeathDissolve.restore(self)
 	collision_layer = 4
 	collision_mask = 1
