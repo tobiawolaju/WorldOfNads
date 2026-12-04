@@ -679,7 +679,6 @@ func _resolve_camera_node() -> Camera3D:
 	return null
 
 func _ready() -> void:
-	_ensure_inventory_input_actions()
 	# Hide hit-confetti until an actual bullet hit plays it.
 	var _hfx = find_child("HitConfetti", true, false)
 	if _hfx is GPUParticles3D:
@@ -1075,17 +1074,14 @@ func _input(event: InputEvent) -> void:
 			return
 
 	# --- INVENTORY SWITCH ---
-	# Q/E or D-pad left/right cycles the selected inventory slot and moves the
-	# HUD selection highlight.
-	if _is_movement_allowed():
-		if event.is_action_pressed("inventory_next"):
-			_cycle_inventory_slot(1)
-			get_viewport().set_input_as_handled()
-			return
-		if event.is_action_pressed("inventory_prev"):
-			_cycle_inventory_slot(-1)
-			get_viewport().set_input_as_handled()
-			return
+	# The "switch" action moves the inventory selection left-to-right. It is
+	# keyboard/gamepad only; touch users tap the slots directly.
+	if _is_movement_allowed() \
+	and not DisplayServer.is_touchscreen_available() \
+	and event.is_action_pressed("switch"):
+		_cycle_inventory_slot(1)
+		get_viewport().set_input_as_handled()
+		return
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -3487,34 +3483,6 @@ func _cycle_inventory_slot(direction: int) -> void:
 		return
 	var next := wrapi(selected_inventory_slot + direction, 0, 4)
 	_on_hud_inventory_slot_selected(next)
-
-
-func _ensure_inventory_input_actions() -> void:
-	if not InputMap.has_action("inventory_next"):
-		InputMap.add_action("inventory_next")
-	if not InputMap.has_action("inventory_prev"):
-		InputMap.add_action("inventory_prev")
-
-	_bind_inventory_action("inventory_next", KEY_E, JOY_BUTTON_DPAD_RIGHT)
-	_bind_inventory_action("inventory_prev", KEY_Q, JOY_BUTTON_DPAD_LEFT)
-
-
-func _bind_inventory_action(action: StringName, keycode: int, joy_button: int) -> void:
-	var has_key := false
-	var has_pad := false
-	for ev: InputEvent in InputMap.action_get_events(action):
-		if ev is InputEventKey and (ev as InputEventKey).physical_keycode == keycode:
-			has_key = true
-		elif ev is InputEventJoypadButton and (ev as InputEventJoypadButton).button_index == joy_button:
-			has_pad = true
-	if not has_key:
-		var key := InputEventKey.new()
-		key.physical_keycode = keycode
-		InputMap.action_add_event(action, key)
-	if not has_pad:
-		var pad := InputEventJoypadButton.new()
-		pad.button_index = joy_button
-		InputMap.action_add_event(action, pad)
 
 
 func _update_hud_inventory() -> void:
