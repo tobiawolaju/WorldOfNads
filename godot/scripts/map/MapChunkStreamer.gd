@@ -73,7 +73,7 @@ enum Lod {
 
 @export_group("Props")
 @export var generate_props: bool = true
-@export var grass_per_chunk: int = 220
+@export var grass_per_chunk: int = 350
 @export var rocks_per_chunk: int = 18
 ## Grass material (default: res://grss.tres).
 @export var grass_material: Material

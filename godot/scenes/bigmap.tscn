@@ -5,6 +5,7 @@
 
 [node name="BigMap" type="Node3D" unique_id=1178081947]
 script = ExtResource("1_streamer")
+grass_end_height = 200.0
 
 [node name="POIs" type="Node3D" parent="." unique_id=1314275152]
 
