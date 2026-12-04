@@ -1024,39 +1024,16 @@ func _perform_pickup_request() -> void:
 		if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
 			_use_held_weapon()
 			return
-		_clear_grab_highlight()
-		if _try_pickup_weapon():
-			return
-		if _try_pickup_local():
-			return
-		if _try_pickup():
-			return
-		return
 	elif selected_inventory_slot == InventorySlot.HAND:
 		if _is_local_holding_pickup():
 			_drop_local_pickup()
 			return
-		if _is_local_holding_chicken():
-			_drop_object()
-			return
-		_clear_grab_highlight()
-		if _try_start_climb_offer():
-			return
-		if _try_pickup_local():
-			return
-		if _try_pickup():
-			return
-		return
 	elif selected_inventory_slot == InventorySlot.POWERUP:
 		if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
 			_use_held_power_up()
 			return
-		_clear_grab_highlight()
-		if _try_pickup_local():
-			return
-		return
 
-	# Fallback (should be rare): try active actions then grabs
+	# Fallback for legacy behavior / nothing selected in active slot.
 	if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
 		_use_held_weapon()
 		return
@@ -1069,6 +1046,8 @@ func _perform_pickup_request() -> void:
 	if _is_local_holding_chicken():
 		_drop_object()
 		return
+	# The grab prompt is about to act on the highlighted item: drop the outline
+	# immediately so the click feels responsive.
 	_clear_grab_highlight()
 	if _try_start_climb_offer():
 		return
@@ -2160,7 +2139,7 @@ func _try_pickup_local() -> bool:
 		if _is_local_holding_pickup():
 			return false
 	else:
-		if held_power_up_mode != LocalPickup.PowerUpMode.NONE:
+		if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
 			return false
 		if _active_power_up_remaining > 0.0:
 			return false
@@ -3238,7 +3217,7 @@ func _get_grab_highlight_target() -> Node3D:
 		return null
 	if held_weapon_kind != LocalPickup2.WeaponKind.NONE:
 		return null
-	if _is_local_holding_pickup() or held_power_up_mode != LocalPickup.PowerUpMode.NONE:
+	if _is_local_holding_pickup():
 		return null
 	if _is_local_holding_chicken():
 		return null
