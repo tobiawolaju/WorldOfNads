@@ -367,9 +367,10 @@ func _respawn_degen() -> void:
 func take_damage(amount: float, source: Node = null, is_bullet: bool = false) -> void:
 	if _is_dead or amount <= 0.0:
 		return
-	# The rider's own weapon must not hurt their mount.
-	if source != null and source == rider:
-		return
+	# Friendly fire from the rider's own gun/melee is filtered where the shot is
+	# resolved (Bullet.resolve_los_damage / player._melee_strike). Do not filter
+	# on `source == rider` here: storm damage is sourced from the player and
+	# still has to chew through the mount.
 	health = maxf(0.0, health - amount)
 	DeathDissolve.sync_health(self, health, max_health)
 	if is_bullet:
