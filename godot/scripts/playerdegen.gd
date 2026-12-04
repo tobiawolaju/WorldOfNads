@@ -78,6 +78,14 @@ const CLIMB_MESH_YAW_OFFSET: float = PI
 @export var face_yaw_offset_degrees: float = 0.0
 @export var floor_max_angle_degrees: float = 50.0
 
+@export_group("Health")
+## Health pool. Damage is shown on the body through the death-dissolve shader.
+@export var max_health: float = 100.0
+## Degen dies once health reaches this fraction of max_health (5% by default).
+@export_range(0.0, 1.0, 0.01) var death_health_fraction: float = 0.05
+## Seconds the death burn takes. The body stays gone until the player respawns.
+@export var death_dissolve_duration: float = 1.4
+
 @export_group("Animation")
 @export var idle_animation: StringName = &"idle"
 @export var run_animation: StringName = &"running"
@@ -93,6 +101,7 @@ const CLIMB_MESH_YAW_OFFSET: float = PI
 @onready var _anim_player: AnimationPlayer = $AnimationPlayer
 @onready var _collision_shape: CollisionShape3D = $CollisionShape3D
 @onready var _area_collision_shape: CollisionShape3D = get_node_or_null("Area3D/CollisionShape3D") as CollisionShape3D
+@onready var _hit_confetti: GPUParticles3D = get_node_or_null("HitConfetti") as GPUParticles3D
 
 var _current_anim: StringName = &""
 var _warned_missing: Dictionary = {}
@@ -125,6 +134,13 @@ var _collision_shape_defaults: Array[Dictionary] = []
 var _collision_crouched: bool = false
 var _spawn_transform: Transform3D
 
+## Current health. Damage also drives the dissolve shader, so the body visibly
+## erodes before the 5% death threshold.
+var health: float = 0.0
+var _is_dead: bool = false
+## Tracks the local player's death so degen only revives after they respawn.
+var _player_was_dead: bool = false
+
 
 func _ready() -> void:
 	_spawn_transform = global_transform
@@ -137,11 +153,19 @@ func _ready() -> void:
 	_init_collision_shapes()
 	_lift_above_collision_bottom()
 	_play_animation(idle_animation)
+	health = max_health
+	add_to_group(&"los_target")
+	DeathDissolve.prewarm(self)
 	if not ride_group.is_empty():
 		add_to_group(ride_group)
 
 
 func _physics_process(delta: float) -> void:
+	if _is_dead:
+		_check_player_respawn()
+		return
+	# Damage erodes the body before death, using the same shader as players.
+	DeathDissolve.sync_health(self, health, max_health)
 	_respawn_if_fallen()
 	# The player can leave through their own exit_vehicle() (death, respawn,
 	# match end). Drop the stale rider so degen stops reading input on its own.
@@ -337,6 +361,141 @@ func _respawn_degen() -> void:
 	_update_animation()
 
 
+# --- HEALTH -----------------------------------------------------------------
+## Applies damage, erodes the body through the death-dissolve shader, and dies
+## once health reaches the low-health threshold.
+func take_damage(amount: float, source: Node = null, is_bullet: bool = false) -> void:
+	if _is_dead or amount <= 0.0:
+		return
+	# The rider's own weapon must not hurt their mount.
+	if source != null and source == rider:
+		return
+	health = maxf(0.0, health - amount)
+	DeathDissolve.sync_health(self, health, max_health)
+	if is_bullet:
+		_play_hit_confetti()
+	if health <= max_health * death_health_fraction:
+		_die()
+
+
+func _die() -> void:
+	if _is_dead:
+		return
+	_is_dead = true
+	health = 0.0
+	_player_was_dead = _is_local_player_dead()
+	# Drop the rider before the body starts burning, so they are not parked on a
+	# dying mount and their collision is restored.
+	if has_rider():
+		exit_ride(false)
+	else:
+		# Stale ride state: the player still points at degen but degen lost its
+		# rider reference. Detach them so a dead mount cannot keep them parked.
+		var player := _local_player_node()
+		if player != null and "riding_vehicle" in player and player.get("riding_vehicle") == self:
+			if player.has_method("exit_vehicle"):
+				player.call("exit_vehicle")
+	_is_following = false
+	_is_crouching = false
+	_docked_van = null
+	_docked_in_seat = false
+	_stop_slide()
+	if _is_climbing:
+		end_climb(_climb_surface, false)
+	is_local = false
+	velocity = Vector3.ZERO
+	velocity.y = 0.0
+	collision_layer = 0
+	collision_mask = 0
+	remove_from_group(&"los_target")
+	DeathDissolve.begin(self, death_dissolve_duration)
+
+
+## Brings degen back only after the local player has died and respawned. The
+## corpse stays invisible and unrideable until then.
+func _revive_degen() -> void:
+	_is_dead = false
+	health = max_health
+	DeathDissolve.restore(self)
+	collision_layer = 4
+	collision_mask = 1
+	if not is_in_group(&"los_target"):
+		add_to_group(&"los_target")
+	_respawn_degen()
+
+
+func _check_player_respawn() -> void:
+	if not _is_dead:
+		return
+	var player := _local_player_node()
+	if player == null:
+		return
+	var dead := _is_node_dead(player)
+	if dead:
+		_player_was_dead = true
+	elif _player_was_dead:
+		_player_was_dead = false
+		_revive_degen()
+
+
+func _is_local_player_dead() -> bool:
+	var player := _local_player_node()
+	return player != null and _is_node_dead(player)
+
+
+func _is_node_dead(node: Node) -> bool:
+	if node == null or not is_instance_valid(node):
+		return false
+	if node.has_method("is_dead"):
+		return bool(node.call("is_dead"))
+	if "_is_dead" in node:
+		return bool(node.get("_is_dead"))
+	return false
+
+
+func _local_player_node() -> Node3D:
+	var local := get_tree().get_first_node_in_group(&"local_player") as Node3D
+	if local != null and is_instance_valid(local):
+		return local
+	for node in get_tree().get_nodes_in_group(&"players"):
+		if node is Node3D and is_instance_valid(node) and "is_local" in node and node.get("is_local") == true:
+			return node as Node3D
+	return null
+
+
+func is_dead() -> bool:
+	return _is_dead
+
+
+func get_health() -> float:
+	return health
+
+
+func get_max_health() -> float:
+	return max_health
+
+
+## Where aim-assist/LOS shots aim on degen. Uses the collision capsule centre so
+## the hit volume follows the scaled model instead of a fixed metre offset.
+func get_los_center() -> Vector3:
+	if _collision_shape != null and is_instance_valid(_collision_shape):
+		return _collision_shape.global_position
+	return global_position + Vector3.UP
+
+
+## Marks degen as a non-player LOS target so killing it does not count as a kill.
+func is_degen() -> bool:
+	return true
+
+
+func _play_hit_confetti() -> void:
+	if _hit_confetti == null or not is_instance_valid(_hit_confetti):
+		return
+	_hit_confetti.emitting = false
+	_hit_confetti.restart()
+	_hit_confetti.emitting = true
+
+
 func _init_collision_shapes() -> void:
 	_collision_shapes.clear()
 	_collision_shape_defaults.clear()
@@ -450,7 +609,7 @@ func is_chog_ride() -> bool:
 
 ## True when this player may climb on.
 func can_ride(player: Node3D) -> bool:
-	if has_rider() or player == null or not is_instance_valid(player):
+	if _is_dead or has_rider() or player == null or not is_instance_valid(player):
 		return false
 	return player.global_position.distance_to(global_position) <= ride_radius
 

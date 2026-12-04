@@ -466,6 +466,9 @@ static func resolve_los_damage(
 	for target in _los_candidates(shooter, tree):
 		if target == shooter or not is_instance_valid(target):
 			continue
+		# The mount under the shooter must not absorb their own aim-assist shot.
+		if "riding_vehicle" in shooter and shooter.get("riding_vehicle") == target:
+			continue
 		if target.has_method("is_remote_player") and target.get("_is_dead") == true:
 			continue
 		if target is Node3D == false:

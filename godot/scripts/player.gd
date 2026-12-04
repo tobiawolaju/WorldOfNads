@@ -3693,6 +3693,15 @@ func _refresh_storm_zone() -> void:
 func take_damage(amount: float, source: Node = null, is_bullet: bool = false) -> void:
 	if _is_dead:
 		return
+	# While riding degen, incoming damage hits the mount first. If the mount is
+	# already dead, fall through so the rider can still be hurt.
+	if riding_vehicle != null and is_instance_valid(riding_vehicle) and riding_vehicle.has_method("take_damage"):
+		var mount_dead := false
+		if riding_vehicle.has_method("is_dead"):
+			mount_dead = bool(riding_vehicle.call("is_dead"))
+		if not mount_dead:
+			riding_vehicle.call("take_damage", amount, source, is_bullet)
+			return
 	if _health != null:
 		_health.apply_damage(amount)
 	else:
@@ -3727,6 +3736,13 @@ func die() -> void:
 		return
 	_is_dead = true
 	_respawn_timer = RESPAWN_DELAY
+	# Step off any rideable before the death burn. Otherwise the corpse keeps
+	# riding degen/van through the respawn timer.
+	if riding_vehicle != null and is_instance_valid(riding_vehicle):
+		if riding_vehicle.has_method("exit_ride"):
+			riding_vehicle.call("exit_ride")
+		if riding_vehicle != null and is_instance_valid(riding_vehicle):
+			exit_vehicle()
 	if _fall_sound_player != null and is_instance_valid(_fall_sound_player):
 		_fall_sound_player.stop()
 		_fall_sound_player.queue_free()
@@ -4836,7 +4852,7 @@ func _melee_strike(cfg: Dictionary) -> void:
 		if collider == null:
 			continue
 		var target := _damage_owner(collider)
-		if target == null or target == self:
+		if target == null or target == self or target == riding_vehicle:
 			continue
 		var point: Vector3 = hit.get("point", global_position)
 		var distance := global_position.distance_squared_to(point)
@@ -4848,7 +4864,7 @@ func _melee_strike(cfg: Dictionary) -> void:
 	if best == null:
 		var swing_center := global_position + Vector3.UP * MELEE_HEIGHT + forward * reach
 		for t in Bullet._los_candidates(self, get_tree()):
-			if t == null or t == self or not is_instance_valid(t):
+			if t == null or t == self or t == riding_vehicle or not is_instance_valid(t):
 				continue
 			if t.has_method("is_remote_player") and t.get("_is_dead") == true:
 				continue
@@ -5072,9 +5088,10 @@ func _process_pending_los_shots() -> void:
 				shot["falloff_start"], shot["falloff_end"], shot["falloff_min"])
 		if los_hit != null and is_instance_valid(los_hit):
 			var dead := bool(los_hit.get("_is_dead")) if los_hit.get("_is_dead") != null else false
-			if not dead and los_hit.has_method("is_remote_player") == false and "health" in los_hit:
+			if not dead and los_hit.has_method("is_remote_player") == false \
+			and not los_hit.has_method("is_degen") and "health" in los_hit:
 				dead = float(los_hit.get("health")) <= 0.0
-			if dead:
+			if dead and not los_hit.has_method("is_degen"):
 				var victim := ""
 				if los_hit.get("display_name") != null:
 					victim = str(los_hit.get("display_name"))
