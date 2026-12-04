@@ -73,7 +73,7 @@ const STEAL_RADIUS = 2.0;
 const MAX_THROW_IMPULSE = 8.0;
 const CHICKEN_GRAVITY = 14.0;
 const FLOOR_Y = 1.195;
-const MATCH_DURATION_SECONDS = 300.0;
+const MATCH_DURATION_SECONDS = 480.0;
 // A match card is shown for the round plus this much slack after it ends; the
 // status worker uses the same window when it flips live -> completed.
 const MATCH_END_BUFFER_SECONDS = 60;
@@ -151,17 +151,17 @@ const MATCH_START_COUNTDOWN_SECONDS = 5;
 let matchStartCountdown = -1; // -1 = not counting down; >0 = counting to start
 
 // Storm radius (server-authoritative)
-const STORM_START_RADIUS = 20.0;
-let stormRadius = 20.0;
+const STORM_START_RADIUS = 95.0;
+let stormRadius = STORM_START_RADIUS;
 const STORM_SHRINK_INTERVAL = 20.0;
 const STORM_SHRINK_DURATION = 5.0;
-const STORM_SHRINK_STEP = 2.0;
-const STORM_MIN_RADIUS = 3.0;
+const STORM_SHRINK_STEP = 6.0;
+const STORM_MIN_RADIUS = 8.0;
 let stormShrinkTimer = 0.0;
 let stormIsShrinking = false;
 let stormShrinkProgress = 0.0;
-let stormStartRadius = 20.0;
-let stormTargetRadius = 20.0;
+let stormStartRadius = STORM_START_RADIUS;
+let stormTargetRadius = STORM_START_RADIUS;
 const recipientNetworkState = new Map();
 const playerCellIndex = new Map();
 const cellOccupants = new Map();
@@ -239,11 +239,11 @@ const DEFAULT_LOOTBOX_STATE = {
 // while it is being carried.
 const POWER_UP_IDS = ['p1', 'p2', 'p3', 'p4', 'p5'];
 
-// Whole-map random spawn bounds. The client minimap is 70x70 centred on the
+// Whole-map random spawn bounds. The client minimap is 210x210 centred on the
 // origin; ARENA_HALF_SIZE is that square's half width and stays the hard outer
-// bound. Spawns are actually drawn from inside the storm (see itemSpawnRadius)
-// because the storm is a circle that is much smaller than the square.
-const ARENA_HALF_SIZE = 35.0;
+// bound. Spawns are drawn from inside the starting storm circle (see
+// itemSpawnRadius), which is slightly smaller than the square.
+const ARENA_HALF_SIZE = 105.0;
 const ITEM_SPAWN_MARGIN = 4.0;
 const ITEM_SPAWN_RADIUS = Math.min(STORM_START_RADIUS, ARENA_HALF_SIZE) - ITEM_SPAWN_MARGIN;
 const ITEM_SPAWN_MIN_RADIUS = 1.0;
@@ -2627,12 +2627,12 @@ function resetRoundForNextBatch() {
   matchStartedThisRound = false;
   matchStartCountdown = -1;
 
-  stormRadius = 20.0;
+  stormRadius = STORM_START_RADIUS;
   stormShrinkTimer = 0.0;
   stormIsShrinking = false;
   stormShrinkProgress = 0.0;
-  stormStartRadius = 20.0;
-  stormTargetRadius = 20.0;
+  stormStartRadius = STORM_START_RADIUS;
+  stormTargetRadius = STORM_START_RADIUS;
 
   setTimeout(() => {
     isBatchResetting = false;

@@ -75,15 +75,18 @@ func _requires_login() -> bool:
 	return not OS.has_feature("web")
 
 func _capture_minimap() -> void:
-	var map_scene = load("res://scenes/busyland.tscn")
+	var map_scene = load("res://scenes/bigmap.tscn")
 	if not map_scene:
 		return
 	var map = map_scene.instantiate()
+	# The capture needs the whole map at once; runtime gameplay streams it.
+	map.set("streaming_enabled", false)
 
 	var viewport = SubViewport.new()
 	viewport.size = Vector2i(1024, 1024) if (OS.has_feature("mobile") or OS.has_feature("web")) else Vector2i(2048, 2048)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport.transparent_bg = false
+	viewport.own_world_3d = true
 	add_child(viewport)
 	viewport.add_child(map)
 
@@ -104,7 +107,7 @@ func _capture_minimap() -> void:
 
 	var cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	var world_size := 80.0
+	var world_size := 210.0
 	cam.size = world_size
 	var center := Vector3(0, 0, 0)
 	cam.position = Vector3(center.x, 150.0, center.z)

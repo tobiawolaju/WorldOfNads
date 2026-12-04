@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/map/BuildingSingle.gd" id="1_script"]
+
+[node name="Shack" type="Node3D" groups=["map_poi"]]
+script = ExtResource("1_script")
+building_type = 0
+seed_value = 1001
+visibility_end = 0.0

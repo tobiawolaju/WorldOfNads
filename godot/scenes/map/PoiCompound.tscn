@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/map/PoiCompound.gd" id="1_script"]
+
+[node name="PoiCompound" type="Node3D" groups=["map_poi"]]
+script = ExtResource("1_script")
+seed_value = 1337
+visibility_end = 0.0

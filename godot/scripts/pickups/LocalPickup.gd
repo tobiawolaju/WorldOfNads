@@ -552,14 +552,15 @@ func _pick_respawn_point(from_position: Vector3) -> Vector3:
 	# identifier: this script is parsed by headless --script tests before the
 	# project's autoloads are registered, and a global identifier reference there
 	# fails the whole file (and every script that depends on it) to compile.
-	var world_size: Vector2 = Vector2(70.0, 70.0)
+	# Default matches the 210 x 210 streamed bigmap.
+	var world_size: Vector2 = Vector2(210.0, 210.0)
 	var world_origin: Vector2 = Vector2.ZERO
 	var manager := get_node_or_null("/root/GameManager")
 	if manager != null:
 		world_size = manager.get("minimap_world_size")
 		world_origin = manager.get("minimap_origin")
 	if world_size.x <= 0.0 or world_size.y <= 0.0:
-		world_size = Vector2(70.0, 70.0)
+		world_size = Vector2(210.0, 210.0)
 	var half_x: float = maxf(world_size.x * 0.5 - RESPAWN_EDGE_MARGIN, 1.0)
 	var half_z: float = maxf(world_size.y * 0.5 - RESPAWN_EDGE_MARGIN, 1.0)
 	var space := get_world_3d().direct_space_state

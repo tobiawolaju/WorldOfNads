@@ -7,10 +7,9 @@
 [ext_resource type="Environment" uid="uid://rpidr3omplr6" path="res://assets/resources/day.tres" id="9_qixtg"]
 [ext_resource type="Environment" uid="uid://b1xdulwsbpnew" path="res://assets/resources/night.tres" id="10_nt65e"]
 [ext_resource type="PackedScene" uid="uid://bjvhk14twbsb6" path="res://scenes/hud.tscn" id="11_hpwea"]
-[ext_resource type="PackedScene" uid="uid://bj27lnrpsa1wt" path="res://scenes/busyland.tscn" id="12_nt65e"]
+[ext_resource type="PackedScene" path="res://scenes/bigmap.tscn" id="12_nt65e"]
+[ext_resource type="PackedScene" path="res://scenes/map/MapItems.tscn" id="13_mapitems"]
 [ext_resource type="Shader" uid="uid://dvinpfgvgliu6" path="res://scenes/proximityfade.gdshader" id="13_i18v2"]
-[ext_resource type="PackedScene" uid="uid://ds74a1sw044u4" path="res://scenes/pickup.tscn" id="13_nt65e"]
-[ext_resource type="PackedScene" uid="uid://cqgso836leaiu" path="res://scenes/pickup2.tscn" id="14_weapons"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5orqu"]
 albedo_color = Color(0.92156863, 0.47058824, 0.9647059, 1)
@@ -66,7 +65,7 @@ camera_block_path = NodePath("Camera3D/CAMERABlock")
 transform = Transform3D(1, 0, 0, 0, 0.99625385, -0.08647761, 0, 0.08647761, 0.99625385, 0, 31.696651, 11.382333)
 doppler_tracking = 1
 fov = 70.0
-far = 100.0
+far = 140.0
 
 [node name="CAMERABlock" type="MeshInstance3D" parent="PlayerManager/Camera3D" unique_id=780064081]
 transform = Transform3D(1, 0, 0, 0, -3.7252903e-08, -0.99999946, 0, 0.99999946, -3.7252903e-08, 0, -0.052028656, -0.5993233)
@@ -93,44 +92,7 @@ theme_override_constants/separation = 4
 
 [node name="Level" parent="." unique_id=837639509 instance=ExtResource("12_nt65e")]
 
-[node name="p1" parent="." unique_id=408056980 instance=ExtResource("13_nt65e")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.095271, 1.4365964, 0)
-power_up_mode = 1
-
-[node name="p2" parent="." unique_id=1336722164 instance=ExtResource("13_nt65e")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.095271, 1.4365964, -1)
-power_up_mode = 2
-
-[node name="p3" parent="." unique_id=1605833814 instance=ExtResource("13_nt65e")]
-transform = Transform3D(0.5399036, 0, 0.84172684, 0, 1, 0, -0.84172684, 0, 0.5399036, 13.647236, 1.4365964, -0.26766753)
-power_up_mode = 3
-
-[node name="p5" parent="." unique_id=300391791 instance=ExtResource("13_nt65e")]
-transform = Transform3D(0.5399036, 0, 0.84172684, 0, 1, 0, -0.84172684, 0, 0.5399036, 13.345413, 1.4365964, -2.2704427)
-power_up_mode = 4
-
-[node name="Chicken" parent="." unique_id=1795549842 instance=ExtResource("13_nt65e")]
-transform = Transform3D(0.5399036, 0, 0.84172684, 0, 1, 0, -0.84172684, 0, 0.5399036, 1.246697, 5.703834, -0.28305912)
-power_up_mode = 5
-
-[node name="WeaponSword" parent="." unique_id=820653889 instance=ExtResource("14_weapons")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 1.4365964, 0.1)
-
-[node name="WeaponAK47" parent="." unique_id=1264444796 instance=ExtResource("14_weapons")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.6, 1.4365964, -0.9)
-weapon_kind = 2
-
-[node name="WeaponGlock" parent="." unique_id=102669741 instance=ExtResource("14_weapons")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.2, 1.4365964, -1.7)
-weapon_kind = 3
-
-[node name="WeaponKnife" parent="." unique_id=909259896 instance=ExtResource("14_weapons")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.8, 1.4365964, 0.6)
-weapon_kind = 4
-
-[node name="WeaponRPG" parent="." unique_id=742287051 instance=ExtResource("14_weapons")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.4, 1.4365964, -1.9)
-weapon_kind = 5
+[node name="MapItems" parent="." unique_id=408056980 instance=ExtResource("13_mapitems")]
 
 [node name="env" type="Node3D" parent="." unique_id=661218536 node_paths=PackedStringArray("world_env", "light_normal", "light_storm", "camera", "cylinder_wall", "cylinder_border")]
 script = ExtResource("8_ctvyo")
@@ -142,7 +104,7 @@ cylinder_wall = NodePath("Cylinder")
 cylinder_border = NodePath("Cylinder2")
 normal_env = ExtResource("9_qixtg")
 storm_env = ExtResource("10_nt65e")
-cylinder_radius = 18.0
+cylinder_radius = 95.0
 damage_per_second = 2.5
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="env" unique_id=1122569826]
@@ -166,13 +128,13 @@ shadow_enabled = true
 sky_mode = 1
 
 [node name="Cylinder2" type="MeshInstance3D" parent="env" unique_id=2107449832]
-transform = Transform3D(18, 0, 0, 0, 200, 0, 0, 0, 18, 0, 0, 0)
+transform = Transform3D(95, 0, 0, 0, 200, 0, 0, 0, 95, 0, 0, 0)
 material_override = SubResource("ShaderMaterial_ctvyo")
 cast_shadow = 0
 mesh = SubResource("CylinderMesh_qixtg")
 
 [node name="Cylinder" type="MeshInstance3D" parent="env" unique_id=1841625008]
-transform = Transform3D(18, 0, 0, 0, 200, 0, 0, 0, 18, -0.012081623, 1.1158777, -0.03631258)
+transform = Transform3D(95, 0, 0, 0, 200, 0, 0, 0, 95, -0.012081623, 1.1158777, -0.03631258)
 cast_shadow = 0
 mesh = SubResource("CylinderMesh_nt65e")
 surface_material_override/0 = SubResource("StandardMaterial3D_bhmdk")

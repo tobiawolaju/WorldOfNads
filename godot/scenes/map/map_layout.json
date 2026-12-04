@@ -1,0 +1,62 @@
+{
+  "name": "bigmap",
+  "scene": "res://scenes/bigmap.tscn",
+  "world_size_m": [210, 210],
+  "chunk_size_m": 35,
+  "chunks": [6, 6],
+  "base_height": 1.4,
+  "terrain": {
+    "type": "procedural_streamed_heightmap",
+    "script": "res://scripts/map/MapChunkStreamer.gd",
+    "notes": "Terrain is generated at runtime for streaming + collision match. Edit exported values in bigmap.tscn for artistic tuning (heights, noise, colors, prop density)."
+  },
+  "pois": [
+    {
+      "name": "PoiCompound_NW",
+      "scene": "res://scenes/map/PoiCompound.tscn",
+      "position": [-50.4, 1.4, -50.4],
+      "seed": 1337
+    },
+    {
+      "name": "PoiCompound_NE",
+      "scene": "res://scenes/map/PoiCompound.tscn",
+      "position": [50.4, 1.4, -50.4],
+      "seed": 2350
+    },
+    {
+      "name": "PoiCompound_SW",
+      "scene": "res://scenes/map/PoiCompound.tscn",
+      "position": [-50.4, 1.4, 50.4],
+      "seed": 3363
+    },
+    {
+      "name": "PoiCompound_SE",
+      "scene": "res://scenes/map/PoiCompound.tscn",
+      "position": [50.4, 1.4, 50.4],
+      "seed": 4376
+    },
+    {
+      "name": "PoiCompound_N",
+      "scene": "res://scenes/map/PoiCompound.tscn",
+      "position": [0.0, 1.4, -71.4],
+      "seed": 5389
+    },
+    {
+      "name": "PoiCompound_S",
+      "scene": "res://scenes/map/PoiCompound.tscn",
+      "position": [0.0, 1.4, 71.4],
+      "seed": 6402
+    }
+  ],
+  "building_scenes": [
+    "res://scenes/map/buildings/Shack.tscn",
+    "res://scenes/map/buildings/Container.tscn",
+    "res://scenes/map/PoiCompound.tscn"
+  ],
+  "items_scene": "res://scenes/map/MapItems.tscn",
+  "spawn_points": [
+    { "name": "PlayerSpawn", "position": [-30, 1.4, 0] },
+    { "name": "BusSpawn", "position": [-30, 60, 0] },
+    { "name": "Center", "position": [0, 1.4, 0] }
+  ]
+}

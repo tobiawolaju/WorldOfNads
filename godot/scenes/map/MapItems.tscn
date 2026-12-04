@@ -1,0 +1,45 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" uid="uid://ds74a1sw044u4" path="res://scenes/pickup.tscn" id="1_pickup"]
+[ext_resource type="PackedScene" uid="uid://cqgso836leaiu" path="res://scenes/pickup2.tscn" id="2_weapon"]
+
+[node name="MapItems" type="Node3D"]
+
+[node name="p1" parent="." instance=ExtResource("1_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.095271, 1.4365964, 0)
+power_up_mode = 1
+
+[node name="p2" parent="." instance=ExtResource("1_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.095271, 1.4365964, -1)
+power_up_mode = 2
+
+[node name="p3" parent="." instance=ExtResource("1_pickup")]
+transform = Transform3D(0.5399036, 0, 0.84172684, 0, 1, 0, -0.84172684, 0, 0.5399036, 13.647236, 1.4365964, -0.26766753)
+power_up_mode = 3
+
+[node name="p5" parent="." instance=ExtResource("1_pickup")]
+transform = Transform3D(0.5399036, 0, 0.84172684, 0, 1, 0, -0.84172684, 0, 0.5399036, 13.345413, 1.4365964, -2.2704427)
+power_up_mode = 4
+
+[node name="Chicken" parent="." instance=ExtResource("1_pickup")]
+transform = Transform3D(0.5399036, 0, 0.84172684, 0, 1, 0, -0.84172684, 0, 0.5399036, 1.246697, 5.703834, -0.28305912)
+power_up_mode = 5
+
+[node name="WeaponSword" parent="." instance=ExtResource("2_weapon")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 1.4365964, 0.1)
+
+[node name="WeaponAK47" parent="." instance=ExtResource("2_weapon")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.6, 1.4365964, -0.9)
+weapon_kind = 2
+
+[node name="WeaponGlock" parent="." instance=ExtResource("2_weapon")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.2, 1.4365964, -1.7)
+weapon_kind = 3
+
+[node name="WeaponKnife" parent="." instance=ExtResource("2_weapon")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.8, 1.4365964, 0.6)
+weapon_kind = 4
+
+[node name="WeaponRPG" parent="." instance=ExtResource("2_weapon")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.4, 1.4365964, -1.9)
+weapon_kind = 5

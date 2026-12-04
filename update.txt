@@ -1,5 +1,5 @@
-Dec 3, 2026
-## World of Nads — Development Update
+﻿Dec 3, 2026
+## World of Nads â€” Development Update
 
 ### Completed
 
@@ -30,22 +30,22 @@ Dec 3, 2026
 
 ### Current Status
 
-**Browser:** 🟢 Playable
-**Android:** 🟡 Beta (APK)
-**Lobby:** 🟢 Working
-**Gameplay:** 🟢 Working
-**Lobby rideables:** 🟡 Implemented, validating feel
-**Pause/settings:** 🟡 Implemented, validating on devices
-**Cross-platform login:** 🟢 Working
-**Friends/party:** 🟡 Shipped, validating on multiple devices
-**Rewards/settlement:** 🟡 Improved, needs sponsored-match validation
-**Client optimisation:** 🟡 In progress
-**Public test:** 🔜 Starting soon
+**Browser:** ðŸŸ¢ Playable
+**Android:** ðŸŸ¡ Beta (APK)
+**Lobby:** ðŸŸ¢ Working
+**Gameplay:** ðŸŸ¢ Working
+**Lobby rideables:** ðŸŸ¡ Implemented, validating feel
+**Pause/settings:** ðŸŸ¡ Implemented, validating on devices
+**Cross-platform login:** ðŸŸ¢ Working
+**Friends/party:** ðŸŸ¡ Shipped, validating on multiple devices
+**Rewards/settlement:** ðŸŸ¡ Improved, needs sponsored-match validation
+**Client optimisation:** ðŸŸ¡ In progress
+**Public test:** ðŸ”œ Starting soon
 
 ---
 
 Nov 22, 2026
-## World of Nads — Development Update
+## World of Nads â€” Development Update
 
 ### Completed
 
@@ -61,7 +61,7 @@ Nov 22, 2026
 * Reward flow hardened: XP credits in all rooms (including practice, settled off-chain), the dashboard Rewards tab and gameover show committed reward/MON state (no false prize promises), and settlement retries handle throttled responses.
 * Experimental grab feedback: when the Action button would show GRAB, the nearest grabbable pickup is outlined in yellow (with its `line`/`box`/`MeshInstance3D` marker meshes tinted yellow) and the highlight clears on grab.
 * **Friends/party (up to 4 players):** invite by username, accept/decline, ready-up, and a synchronized 5-second countdown that drops the whole party into the same match. Matches stay free-for-all; the party only groups players for launch.
-* **Party UI on web and native:** invite slots live in the 3D preview overlay — `+` to invite, profile picture with the username underneath once invited, terminal-style `...` while pending, and a pink skewed leave button on the player. Invite/search popups are full-screen and follow the dashboard purple/pink theme.
+* **Party UI on web and native:** invite slots live in the 3D preview overlay â€” `+` to invite, profile picture with the username underneath once invited, terminal-style `...` while pending, and a pink skewed leave button on the player. Invite/search popups are full-screen and follow the dashboard purple/pink theme.
 * **Party state carries profile pictures:** members and pending invites now include the player's avatar so both clients render real pictures (initials fallback).
 * **Glass chickens on the native dashboard:** the 3D preview is now ringed by iridescent bubble chickens matching the web ThreeScene look (fixed for Godot 4's normal matrix, tuned against the transparent preview viewport, 3x size).
 * **Performance tuning:** low-processor mode, physics interpolation and Jolt tweaks shipped alongside the refreshed web export and Android APK.
@@ -70,7 +70,7 @@ Nov 22, 2026
 
 **Party polish and multiplayer validation**
 
-* Two-client invite → accept → ready → countdown flow on real devices.
+* Two-client invite â†’ accept â†’ ready â†’ countdown flow on real devices.
 * Avatar, pending and leave states on the 3D preview at phone sizes.
 * Native 3D preview visuals (glass chickens, lighting) against the web scene.
 * Performance on lower-end Android phones.
@@ -78,7 +78,7 @@ Nov 22, 2026
 ### Next Steps
 
 1. Run the public test on the live servers.
-2. Validate party launches with 3–4 real players across web and Android.
+2. Validate party launches with 3â€“4 real players across web and Android.
 3. Keep shipping new Android builds from tester feedback.
 4. Finish verifying the native skin store + mint flow.
 5. Keep tightening game feel: movement, shooting, camera, and pickup feedback.
@@ -86,14 +86,56 @@ Nov 22, 2026
 
 ### Current Status
 
-**Browser:** 🟢 Playable
-**Android:** 🟡 Beta (APK)
-**Lobby:** 🟢 Working
-**Gameplay:** 🟢 Working
-**Cross-platform login:** 🟢 Working
-**Friends/party:** 🟡 Shipped, validating on multiple devices
-**Rewards/settlement:** 🟡 Improved, needs sponsored-match validation
-**Client optimisation:** 🟡 In progress
-**Public test:** 🔜 Starting soon
+**Browser:** ðŸŸ¢ Playable
+**Android:** ðŸŸ¡ Beta (APK)
+**Lobby:** ðŸŸ¢ Working
+**Gameplay:** ðŸŸ¢ Working
+**Cross-platform login:** ðŸŸ¢ Working
+**Friends/party:** ðŸŸ¡ Shipped, validating on multiple devices
+**Rewards/settlement:** ðŸŸ¡ Improved, needs sponsored-match validation
+**Client optimisation:** ðŸŸ¡ In progress
+**Public test:** ðŸ”œ Starting soon
 
-The goal stays the same: make World of Nads feel like a real game first — with Web3 and Monad operating underneath the experience rather than being something players need to understand before they can play.
+The goal stays the same: make World of Nads feel like a real game first â€” with Web3 and Monad operating underneath the experience rather than being something players need to understand before they can play.
+
+---
+
+Dec 4, 2026
+## World of Nads ï¿½?" Development Update
+
+### Completed
+
+* **New big map (`bigmap.tscn`, 210x210m / 9x area):** replaced the old 70x70 arena with a larger streamed map while keeping `busyland.tscn` as the small arena.
+* **Chunk streaming + performance:** 6x6 chunks (35m) with near/far streaming. Near chunks get high-res terrain + `HeightMapShape3D` collision + props; far chunks are visual-only; out-of-range chunks unload. Chunk builds are spread over frames (web/mobile friendly).
+* **Procedural terrain (seam-safe):** FastNoiseLite hills/detail, flat spawn/POI pads, edge mountains. Chunk edges share the same world-space height function so meshes/normals align; collision uses uniform-scaled `HeightMapShape3D` for mesh/collision match.
+* **Editor-editable map layout:** POIs are now scene nodes (`PoiCompound.tscn`, `Shack.tscn`, `Container.tscn` with `@tool` scripts) placed in `bigmap.tscn`, so positions/seeds/buildings can be edited in the Godot editor. Added `map_layout.json` as a layout reference.
+* **Editable item layout:** moved gameplay pickups into `scenes/map/MapItems.tscn` (instanced by gameplay) so item placement is editable in one scene without breaking node names.
+* **Map integration:** gameplay uses `bigmap.tscn`, camera/storm tuned for 210m, minimap capture renders the big map, and pickup respawn bounds updated to 210x210.
+* **Backend scale sync (Node + Rust):** arena half 105, storm start 95 / min 8 / step 6 / interval 20s, match 480s (8 min), item spawn radius 91.
+
+### Current Focus
+
+**Big-map playtest and polish**
+
+* Validate chunk streaming, collision seams, and POI placement in the Godot editor/runtime.
+* Confirm minimap/storm alignment and web export FPS on the 210x210 map.
+* Tune terrain/prop density and item spawn Y behavior on hills.
+
+### Next Steps
+
+1. Playtest the 210x210 map on web and Android (movement, combat, storm, pickups).
+2. Adjust POI/item layout in the editor based on match flow.
+3. Make server item/chicken spawn Y terrain-aware for hilly areas.
+4. Keep optimizing draw calls/props for lower-end devices.
+
+### Current Status
+
+**Browser:** dYYï¿½ Playable
+**Android:** dYYï¿½ Beta (APK)
+**Lobby:** dYYï¿½ Working
+**Gameplay:** dYYï¿½ Working
+**Big map (210x210):** dYYï¿½ Implemented, needs runtime playtest
+**Friends/party:** dYYï¿½ Shipped, validating on multiple devices
+**Rewards/settlement:** dYYï¿½ Improved, needs sponsored-match validation
+**Client optimisation:** dYYï¿½ In progress
+**Public test:** 🔜 Starting soon

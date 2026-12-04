@@ -2319,8 +2319,8 @@ mod tests {
 
     #[test]
     fn items_spawn_inside_the_storm_circle_not_at_the_map_corners() {
-        // The map is a 70x70 square but the storm is a 20 m circle around the
-        // origin, so sampling the square could drop the chicken at a corner ~49 m
+        // The map is a 210x210 square but the storm is a 95 m circle around the
+        // origin, so sampling the square could drop the chicken at a corner ~148 m
         // out - far outside the safe zone, where it is unreachable without taking
         // storm damage. Spawns must stay in the circle with a margin to spare.
         assert!(
@@ -2347,7 +2347,7 @@ mod tests {
         // An item used mid-round respawns inside the *current* storm, so it is
         // still reachable after the circle has closed in.
         assert!((item_spawn_radius(8.0) - 4.0).abs() < 1e-9);
-        assert!((item_spawn_radius(STORM_MIN_RADIUS) - ITEM_SPAWN_MIN_RADIUS).abs() < 1e-9);
+        assert!((item_spawn_radius(1.0) - ITEM_SPAWN_MIN_RADIUS).abs() < 1e-9);
         assert!((item_spawn_radius(1_000.0) - ITEM_SPAWN_RADIUS).abs() < 1e-9);
 
         let mut room = live_room();

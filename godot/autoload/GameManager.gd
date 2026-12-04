@@ -14,7 +14,7 @@ var _resize_debounce := 0.0
 
 ## Minimap snapshot stored after loading
 var minimap_texture: Texture2D = null
-var minimap_world_size: Vector2 = Vector2(70, 70) # Default for 35x35 grid with 2.0 chunk size
+var minimap_world_size: Vector2 = Vector2(210, 210) # 210 x 210 m streamed bigmap
 var minimap_origin: Vector2 = Vector2.ZERO
 
 func _ready() -> void:

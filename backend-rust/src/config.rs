@@ -72,7 +72,7 @@ pub const CHICKEN_GRAVITY: f64 = 14.0;
 pub const FLOOR_Y: f64 = 1.195;
 
 // Match.
-pub const MATCH_DURATION_SECONDS: f64 = 300.0;
+pub const MATCH_DURATION_SECONDS: f64 = 480.0;
 pub const DEFAULT_MIN_PLAYERS_TO_START: usize = 2;
 pub const MATCH_START_COUNTDOWN_SECONDS: f64 = 5.0;
 
@@ -80,11 +80,11 @@ pub const MATCH_START_COUNTDOWN_SECONDS: f64 = 5.0;
 pub const VICTORY_POSSESSION_SECONDS: f64 = 60.0;
 
 // Storm.
-pub const STORM_START_RADIUS: f64 = 20.0;
+pub const STORM_START_RADIUS: f64 = 95.0;
 pub const STORM_SHRINK_INTERVAL: f64 = 20.0;
 pub const STORM_SHRINK_DURATION: f64 = 5.0;
-pub const STORM_SHRINK_STEP: f64 = 2.0;
-pub const STORM_MIN_RADIUS: f64 = 3.0;
+pub const STORM_SHRINK_STEP: f64 = 6.0;
+pub const STORM_MIN_RADIUS: f64 = 8.0;
 
 // Rewards.
 pub const XP_PER_SEC: f64 = 10.0;
@@ -113,12 +113,12 @@ pub const MON_MAX_LEDGER: usize = 512;
 // Items are scattered inside the storm, not across the whole square map. The
 // storm is a circle around the origin that starts at STORM_START_RADIUS and only
 // ever shrinks, while ARENA_HALF_SIZE describes the square the client minimap
-// covers (+/-35). Sampling the square put a corner spawn (up to ~49 from the
-// centre) far outside the 20 m safe zone, so the chicken could land somewhere
+// covers (+/-105). Sampling the square put a corner spawn (up to ~148 from the
+// centre) far outside the 95 m safe zone, so the chicken could land somewhere
 // nobody could stand without taking storm damage. Spawns are drawn from
 // ITEM_SPAWN_RADIUS (the starting circle less a margin of clearance) instead, and
 // further clamped to the storm's current radius as it shrinks.
-pub const ARENA_HALF_SIZE: f64 = 35.0;
+pub const ARENA_HALF_SIZE: f64 = 105.0;
 pub const ITEM_SPAWN_MARGIN: f64 = 4.0;
 pub const ITEM_SPAWN_RADIUS: f64 = STORM_START_RADIUS - ITEM_SPAWN_MARGIN;
 // Floor for the shrink clamp, so a storm that has closed to STORM_MIN_RADIUS
