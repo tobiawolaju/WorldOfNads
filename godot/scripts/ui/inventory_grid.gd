@@ -42,78 +42,86 @@ func _position_bottom_center() -> void:
 	size = size
 
 func _build_slots() -> void:
-	for c in get_children():
-		c.queue_free()
 	_slots.clear()
 	_icons.clear()
 	_labels.clear()
 
-	var grid := GridContainer.new()
-	grid.name = "Grid"
-	grid.columns = SLOT_COUNT
-	grid.add_theme_constant_override("h_separation", int(slot_gap))
-	grid.add_theme_constant_override("v_separation", int(slot_gap))
-	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(grid)
+	# The slots are authored in hud.tscn so the design is editable in the editor.
+	# Fall back to runtime creation only if the scene nodes are missing.
+	var grid := get_node_or_null("Grid") as GridContainer
+	if grid == null:
+		grid = GridContainer.new()
+		grid.name = "Grid"
+		grid.columns = SLOT_COUNT
+		grid.add_theme_constant_override("h_separation", int(slot_gap))
+		grid.add_theme_constant_override("v_separation", int(slot_gap))
+		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(grid)
 
 	for i in range(SLOT_COUNT):
-		var panel := PanelContainer.new()
-		panel.custom_minimum_size = slot_size
-		panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		panel.focus_mode = Control.FOCUS_NONE
+		var panel := grid.get_node_or_null("Slot%d" % i) as PanelContainer
+		if panel == null:
+			panel = PanelContainer.new()
+			panel.name = "Slot%d" % i
+			panel.custom_minimum_size = slot_size
+			panel.mouse_filter = Control.MOUSE_FILTER_STOP
+			panel.focus_mode = Control.FOCUS_NONE
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0, 0, 0, 0.35)
+			sb.border_color = Color(1, 1, 1, 0.35)
+			sb.set_border_width_all(2)
+			sb.set_corner_radius_all(6)
+			panel.add_theme_stylebox_override("panel", sb)
+			grid.add_child(panel)
 
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0, 0, 0, 0.35)
-		sb.border_color = Color(1, 1, 1, 0.35)
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(6)
-		panel.add_theme_stylebox_override("panel", sb)
-
-		var icon := TextureRect.new()
-		icon.name = "Icon"
+		var icon := panel.get_node_or_null("Icon") as TextureRect
+		if icon == null:
+			icon = TextureRect.new()
+			icon.name = "Icon"
+			icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+			icon.offset_left = 4
+			icon.offset_top = 4
+			icon.offset_right = -4
+			icon.offset_bottom = -4
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			panel.add_child(icon)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-		icon.offset_left = 4
-		icon.offset_top = 4
-		icon.offset_right = -4
-		icon.offset_bottom = -4
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.add_child(icon)
 
-		var lbl := Label.new()
-		lbl.name = "Count"
-		lbl.anchor_left = 1.0
-		lbl.anchor_top = 1.0
-		lbl.anchor_right = 1.0
-		lbl.anchor_bottom = 1.0
-		lbl.offset_left = -28
-		lbl.offset_top = -16
-		lbl.offset_right = -3
-		lbl.offset_bottom = -1
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		lbl.add_theme_font_size_override("font_size", 10)
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.add_child(lbl)
+		var lbl := panel.get_node_or_null("Count") as Label
+		if lbl == null:
+			lbl = Label.new()
+			lbl.name = "Count"
+			lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+			lbl.offset_left = -28
+			lbl.offset_top = -16
+			lbl.offset_right = -3
+			lbl.offset_bottom = -1
+			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			lbl.add_theme_font_size_override("font_size", 10)
+			lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			panel.add_child(lbl)
 
-		var name_lbl := Label.new()
-		name_lbl.name = "Name"
-		name_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		name_lbl.add_theme_font_size_override("font_size", 8)
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.add_child(name_lbl)
+		var name_lbl := panel.get_node_or_null("Name") as Label
+		if name_lbl == null:
+			name_lbl = Label.new()
+			name_lbl.name = "Name"
+			name_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+			name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			name_lbl.add_theme_font_size_override("font_size", 8)
+			name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			panel.add_child(name_lbl)
 
-		var idx := i
-		panel.gui_input.connect(func(event: InputEvent): _on_slot_gui_input(idx, event))
-		grid.add_child(panel)
+		var cb := Callable(self, "_on_slot_gui_input").bind(i)
+		if not panel.gui_input.is_connected(cb):
+			panel.gui_input.connect(cb)
 		_slots.append(panel)
 		_icons.append(icon)
 		_labels.append(lbl)
 
-func _on_slot_gui_input(idx: int, event: InputEvent) -> void:
+func _on_slot_gui_input(event: InputEvent, idx: int) -> void:
 	var pressed := false
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
