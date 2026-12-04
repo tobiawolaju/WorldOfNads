@@ -951,6 +951,9 @@ func _register_local_kill(victim_name: String = "") -> void:
 func _process(delta: float) -> void:
 	if not is_local:
 		return
+	# Polled so it works even if another node consumes the key event first.
+	if Input.is_action_just_pressed("switchkey"):
+		_cycle_inventory_slot(1)
 	_update_camera_visual(delta)
 	_update_grab_highlight(delta)
 	if _kill_streak_timer > 0.0:
@@ -1072,14 +1075,6 @@ func _input(event: InputEvent) -> void:
 		if _try_ride_vehicle(true):
 			get_viewport().set_input_as_handled()
 			return
-
-	# --- INVENTORY SWITCH ---
-	# The "switchkey" action moves the inventory selection left-to-right.
-	# Touch users tap the slots directly; keyboard/gamepad users press this.
-	if event.is_action_pressed("switchkey"):
-		_cycle_inventory_slot(1)
-		get_viewport().set_input_as_handled()
-		return
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
