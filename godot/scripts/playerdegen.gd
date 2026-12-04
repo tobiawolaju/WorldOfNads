@@ -174,7 +174,7 @@ func _physics_process(delta: float) -> void:
 	_tick_health_regen(delta)
 	# Erode from the first point of damage (start=1.0) but stop at half the body
 	# (peak=0.5) while alive, so degen stays readable without a health bar.
-	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5)
+	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5, 0.35)
 	_respawn_if_fallen()
 	# The player can leave through their own exit_vehicle() (death, respawn,
 	# match end). Drop the stale rider so degen stops reading input on its own.
@@ -382,7 +382,7 @@ func take_damage(amount: float, source: Node = null, is_bullet: bool = false) ->
 	# still has to chew through the mount.
 	health = maxf(0.0, health - amount)
 	_health_regen_timer = health_regen_delay
-	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5)
+	DeathDissolve.sync_health(self, health, max_health, 1.0, 0.5, 0.35)
 	if is_bullet:
 		_play_hit_confetti()
 	if health <= max_health * death_health_fraction:

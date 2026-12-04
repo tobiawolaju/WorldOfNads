@@ -162,7 +162,8 @@ static func dissolve_for_health(fraction: float, start: float = HEALTH_DISSOLVE_
 ## Called every frame from `player._process`, so it leaves in one comparison when
 ## nothing has changed.
 static func sync_health(player: Node3D, health: float, max_health: float,
-		start: float = HEALTH_DISSOLVE_START, peak: float = HEALTH_DISSOLVE_MAX) -> void:
+		start: float = HEALTH_DISSOLVE_START, peak: float = HEALTH_DISSOLVE_MAX,
+		tween_time: float = HEALTH_TWEEN_TIME) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	if not player.is_inside_tree() or max_health <= 0.0:
@@ -194,7 +195,7 @@ static func sync_health(player: Node3D, health: float, max_health: float,
 		if player.has_meta(_TARGET_META) and is_zero_approx(float(player.get_meta(_TARGET_META))):
 			return
 		player.set_meta(_TARGET_META, 0.0)
-		_tween_dissolve(player, 0.0, true)
+		_tween_dissolve(player, 0.0, true, tween_time)
 		return
 
 	if player.has_meta(_TARGET_META):
@@ -205,7 +206,7 @@ static func sync_health(player: Node3D, health: float, max_health: float,
 	if _ensure_swapped(player).is_empty():
 		return
 	player.set_meta(_TARGET_META, target)
-	_tween_dissolve(player, target)
+	_tween_dissolve(player, target, false, tween_time)
 
 
 ## Starts the death burn, carrying on from wherever health left the body. Safe to
@@ -369,7 +370,8 @@ static func _kill_tween(player: Node3D) -> void:
 
 ## Moves every burn material to `target`. With `restore_when_done`, the skin is
 ## handed back once the burn has faded out completely.
-static func _tween_dissolve(player: Node3D, target: float, restore_when_done := false) -> void:
+static func _tween_dissolve(player: Node3D, target: float, restore_when_done := false,
+		duration: float = HEALTH_TWEEN_TIME) -> void:
 	var materials := _current_materials(player)
 	if materials.is_empty():
 		return
@@ -378,7 +380,7 @@ static func _tween_dissolve(player: Node3D, target: float, restore_when_done := 
 	var tween := player.create_tween()
 	tween.set_parallel(true)
 	for material in materials:
-		tween.tween_property(material, "shader_parameter/dissolve", target, HEALTH_TWEEN_TIME) \
+		tween.tween_property(material, "shader_parameter/dissolve", target, maxf(duration, 0.0)) \
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if restore_when_done:
 		tween.chain().tween_callback(func() -> void: _restore_after_heal(player))
