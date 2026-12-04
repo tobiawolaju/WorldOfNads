@@ -111,7 +111,7 @@ var _half_z: float = 0.0
 var _hill_noise: FastNoiseLite
 var _detail_noise: FastNoiseLite
 var _terrain_material: Material
-var _grass_material: StandardMaterial3D
+var _grass_material: Material
 var _rock_material: StandardMaterial3D
 var _poi_material: StandardMaterial3D
 var _rock_mesh: SphereMesh
