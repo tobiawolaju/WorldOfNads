@@ -1,68 +1,47 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://bq4fm350lncd7"]
 
-[ext_resource type="Script" path="res://scripts/map/MapChunkStreamer.gd" id="1_streamer"]
+[ext_resource type="Script" uid="uid://bminrprk3phdn" path="res://scripts/map/MapChunkStreamer.gd" id="1_streamer"]
 [ext_resource type="PackedScene" path="res://scenes/map/PoiCompound.tscn" id="2_poi"]
+[ext_resource type="Material" path="res://terrin.tres" id="3_terrain"]
 
-[node name="BigMap" type="Node3D"]
+[node name="BigMap" type="Node3D" unique_id=1178081947]
 script = ExtResource("1_streamer")
-map_chunks_x = 6
-map_chunks_z = 6
-chunk_size = 35.0
-streaming_enabled = true
-near_radius = 2
-far_radius = 4
-update_interval = 0.35
-max_builds_per_frame = 2
-high_res = 16
-low_res = 16
-base_height = 1.4
-hill_height = 9.0
-detail_height = 1.2
-edge_height = 18.0
-texture_scale = 12.0
-noise_seed = 1337
-generate_props = true
-grass_per_chunk = 64
-rocks_per_chunk = 10
-generate_pois = false
-poi_container = NodePath("POIs")
 
-[node name="POIs" type="Node3D" parent="."]
+[node name="POIs" type="Node3D" parent="." unique_id=1314275152]
 
-[node name="PoiCompound_NW" parent="POIs" instance=ExtResource("2_poi")]
+[node name="PoiCompound_NW" parent="POIs" unique_id=643699003 instance=ExtResource("2_poi")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -50.4, 1.4, -50.4)
-seed_value = 1337
 
-[node name="PoiCompound_NE" parent="POIs" instance=ExtResource("2_poi")]
+[node name="PoiCompound_NE" parent="POIs" unique_id=843020199 instance=ExtResource("2_poi")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.4, 1.4, -50.4)
 seed_value = 2350
 
-[node name="PoiCompound_SW" parent="POIs" instance=ExtResource("2_poi")]
+[node name="PoiCompound_SW" parent="POIs" unique_id=959987111 instance=ExtResource("2_poi")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -50.4, 1.4, 50.4)
 seed_value = 3363
 
-[node name="PoiCompound_SE" parent="POIs" instance=ExtResource("2_poi")]
+[node name="PoiCompound_SE" parent="POIs" unique_id=1496476635 instance=ExtResource("2_poi")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.4, 1.4, 50.4)
 seed_value = 4376
 
-[node name="PoiCompound_N" parent="POIs" instance=ExtResource("2_poi")]
+[node name="PoiCompound_N" parent="POIs" unique_id=8816685 instance=ExtResource("2_poi")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, -71.4)
 seed_value = 5389
 
-[node name="PoiCompound_S" parent="POIs" instance=ExtResource("2_poi")]
+[node name="PoiCompound_S" parent="POIs" unique_id=162680044 instance=ExtResource("2_poi")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 71.4)
 seed_value = 6402
 
-[node name="SpawnPoints" type="Node3D" parent="."]
+[node name="SpawnPoints" type="Node3D" parent="." unique_id=674733335]
 
-[node name="PlayerSpawn" type="Marker3D" parent="SpawnPoints"]
+[node name="PlayerSpawn" type="Marker3D" parent="SpawnPoints" unique_id=744639492]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 1.4, 0)
 gizmo_extents = 2.0
 
-[node name="BusSpawn" type="Marker3D" parent="SpawnPoints"]
+[node name="BusSpawn" type="Marker3D" parent="SpawnPoints" unique_id=1930263765]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 60, 0)
 gizmo_extents = 2.0
 
-[node name="Center" type="Marker3D" parent="SpawnPoints"]
+[node name="Center" type="Marker3D" parent="SpawnPoints" unique_id=707261517]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
 gizmo_extents = 2.0

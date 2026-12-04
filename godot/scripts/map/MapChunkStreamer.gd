@@ -52,8 +52,24 @@ enum Lod {
 @export var flat_blend: float = 22.0
 @export var edge_start_fraction: float = 0.84
 @export var edge_height: float = 18.0
-@export var texture_scale: float = 12.0
 @export var noise_seed: int = 1337
+
+@export_group("Terrain Material")
+## Terrain shader material (default: res://terrin.tres). Assign your own ShaderMaterial to customize.
+@export var terrain_material: Material
+@export var terrain_texture_scale: float = 5.0
+@export var terrain_grass_start: float = 0.0
+@export var terrain_rock_start: float = 1.0
+@export var terrain_snow_start: float = 2.0
+@export var terrain_transition: float = 0.0
+@export var terrain_blend_sharpness: float = 100.0
+@export var terrain_breakup_scale: float = 18.0
+@export var terrain_breakup_strength: float = 2.5
+@export var terrain_grass_patch_height_percent: float = 0.25
+@export var terrain_grass_patch_strength: float = 1.0
+@export var terrain_grass_patch_scale: float = 100.0
+@export var terrain_cliff_start: float = 0.35
+@export var terrain_cliff_hardness: float = 8.0
 
 @export_group("Props")
 @export var generate_props: bool = true
@@ -167,17 +183,38 @@ func _setup_noise() -> void:
 
 
 func _setup_materials() -> void:
-	var ground_tex := load("res://assets/img/map/grass.png") as Texture2D
-	_terrain_material = StandardMaterial3D.new()
-	_terrain_material.albedo_texture = ground_tex
-	_terrain_material.albedo_color = Color(1, 1, 1, 1)
-	_terrain_material.roughness = 1.0
-	_terrain_material.metallic = 0.0
-	_terrain_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	_terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_terrain_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_terrain_material.uv1_scale = Vector3.ONE
+	# Terrain uses the exported shader material (default: res://terrin.tres).
+	var base_mat: Material = terrain_material
+	if base_mat == null:
+		base_mat = load("res://terrin.tres") as Material
+	if base_mat != null:
+		_terrain_material = base_mat.duplicate() as Material
+	else:
+		# Fallback if terrin.tres is missing.
+		var fallback := StandardMaterial3D.new()
+		fallback.albedo_color = Color(0.45, 0.55, 0.3, 1.0)
+		fallback.roughness = 1.0
+		_terrain_material = fallback
+	_apply_terrain_shader_params()
 
+
+func _apply_terrain_shader_params() -> void:
+	var mat := _terrain_material as ShaderMaterial
+	if mat == null:
+		return
+	mat.set_shader_parameter("texture_scale", terrain_texture_scale)
+	mat.set_shader_parameter("grass_start", terrain_grass_start)
+	mat.set_shader_parameter("rock_start", terrain_rock_start)
+	mat.set_shader_parameter("snow_start", terrain_snow_start)
+	mat.set_shader_parameter("transition", terrain_transition)
+	mat.set_shader_parameter("blend_sharpness", terrain_blend_sharpness)
+	mat.set_shader_parameter("breakup_scale", terrain_breakup_scale)
+	mat.set_shader_parameter("breakup_strength", terrain_breakup_strength)
+	mat.set_shader_parameter("grass_patch_height_percent", terrain_grass_patch_height_percent)
+	mat.set_shader_parameter("grass_patch_strength", terrain_grass_patch_strength)
+	mat.set_shader_parameter("grass_patch_scale", terrain_grass_patch_scale)
+	mat.set_shader_parameter("cliff_start", terrain_cliff_start)
+	mat.set_shader_parameter("cliff_hardness", terrain_cliff_hardness)
 	var grass_tex := load("res://assets/models/lowpoly_grass_0.png") as Texture2D
 	_grass_material = StandardMaterial3D.new()
 	_grass_material.albedo_texture = grass_tex
@@ -486,7 +523,7 @@ func _build_chunk(cx: int, cz: int, lod: int) -> Node3D:
 				(hd - hu) / (2.0 * step)
 			).normalized()
 
-			uvs[idx] = Vector2(wx / texture_scale, wz / texture_scale)
+			uvs[idx] = Vector2(wx / terrain_texture_scale, wz / terrain_texture_scale)
 			# HeightMapShape3D grid points are 1 unit apart. Scale the shape
 			# uniformly by `step`, so store heights divided by `step`; after
 			# scaling they land on the same world Y as the mesh vertices.
