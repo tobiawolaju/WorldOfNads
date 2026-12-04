@@ -73,8 +73,8 @@ enum Lod {
 
 @export_group("Props")
 @export var generate_props: bool = true
-@export var grass_per_chunk: int = 64
-@export var rocks_per_chunk: int = 10
+@export var grass_per_chunk: int = 220
+@export var rocks_per_chunk: int = 18
 ## Grass material (default: res://grss.tres).
 @export var grass_material: Material
 ## Grass mesh (default: busyland grass blade mesh). If null, uses a billboard quad.
@@ -328,7 +328,7 @@ func _build_pois() -> void:
 	# Authored POI scenes/markers are edited in the scene; do not duplicate them.
 	if _has_authored_pois or not generate_pois:
 		return
-	var visibility_end := 130.0 if streaming_enabled else 0.0
+	var visibility_end := 0.0 if (not streaming_enabled or Engine.is_editor_hint()) else 130.0
 	for i in range(_poi_centers.size()):
 		var c := _poi_centers[i]
 		var center := Vector3(c.x, base_height, c.y)
@@ -601,7 +601,7 @@ func _build_chunk(cx: int, cz: int, lod: int) -> Node3D:
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	)
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	mi.visibility_range_end = 150.0 if streaming_enabled else 0.0
+	mi.visibility_range_end = 0.0 if (not streaming_enabled or Engine.is_editor_hint()) else 150.0
 	node.add_child(mi)
 
 	if lod == Lod.HIGH:
@@ -703,7 +703,7 @@ func _add_props(
 			grass_mmi.material_override = _grass_material
 			grass_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			grass_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			grass_mmi.visibility_range_end = 65.0 if streaming_enabled else 0.0
+			grass_mmi.visibility_range_end = 0.0 if (not streaming_enabled or Engine.is_editor_hint()) else 65.0
 			parent.add_child(grass_mmi)
 
 	if rock_count > 0:
@@ -736,7 +736,7 @@ func _add_props(
 			rock_mmi.material_override = _rock_material
 			rock_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			rock_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			rock_mmi.visibility_range_end = 65.0 if streaming_enabled else 0.0
+			rock_mmi.visibility_range_end = 0.0 if (not streaming_enabled or Engine.is_editor_hint()) else 65.0
 			parent.add_child(rock_mmi)
 
 
