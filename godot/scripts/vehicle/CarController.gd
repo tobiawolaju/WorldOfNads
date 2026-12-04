@@ -75,6 +75,8 @@ class_name CarController
 @export var ride_radius: float = 3.2
 ## Group used to find this vehicle from the player. Local play only for now.
 @export var ride_group: StringName = &"rideable"
+## Respawn the van if it falls below this world Y.
+@export var fall_respawn_y: float = -30.0
 
 # --- Live state (read-only) ---
 ## Signed forward speed in m/s.
@@ -99,9 +101,11 @@ var _grounded: Array[CarSuspensionWheel] = []
 var _steer_target: float = 0.0
 ## The player currently riding this vehicle, if any.
 var rider: Node3D = null
+var _spawn_transform: Transform3D
 
 
 func _ready() -> void:
+	_spawn_transform = global_transform
 	_ensure_input_actions()
 
 	# vehicle_mass is authoritative. The imported scene shipped with the
@@ -132,6 +136,9 @@ func _ignore_pickups() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if global_position.y < fall_respawn_y:
+		_respawn_van()
+		return
 	if _wheels.is_empty():
 		return
 
@@ -438,3 +445,15 @@ static func _flatten(direction: Vector3, normal: Vector3) -> Vector3:
 	if flat.length_squared() < 0.0001:
 		return Vector3.ZERO
 	return flat.normalized()
+
+
+func _respawn_van() -> void:
+	global_transform = _spawn_transform
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	_steer_target = 0.0
+	steer_angle = 0.0
+	if has_rider():
+		var marker := get_ride_marker()
+		if marker != null and rider != null and is_instance_valid(rider):
+			rider.global_position = marker.global_position

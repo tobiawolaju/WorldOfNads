@@ -59,6 +59,8 @@ const CLIMB_MESH_YAW_OFFSET: float = PI
 ## Add 180 if the player model faces backwards while riding.
 @export var rider_yaw_offset_degrees: float = 0.0
 @export var rider_face_speed: float = 60.0
+## Scale applied to the rider while mounted on degen. 1.0 keeps original size.
+@export var ride_scale: float = 1.0
 ## World-space offset where the player is placed when they get off.
 @export var exit_offset: Vector3 = Vector3(0.8, 0.4, -0.8)
 
@@ -86,6 +88,7 @@ const CLIMB_MESH_YAW_OFFSET: float = PI
 ## The run clip plays at 1x when degen moves at this speed.
 @export var run_animation_reference_speed: float = 5.0
 @export var max_run_animation_speed_scale: float = 1.5
+@export var fall_respawn_y: float = -30.0
 
 @onready var _anim_player: AnimationPlayer = $AnimationPlayer
 @onready var _collision_shape: CollisionShape3D = $CollisionShape3D
@@ -97,6 +100,7 @@ var _prev_jump_joy: bool = false
 
 ## The player currently riding degen, if any.
 var rider: Node3D = null
+var _rider_original_scale: Vector3 = Vector3.ONE
 var _follow_target: Node3D = null
 var _is_following: bool = false
 var _docked_van: Node3D = null
@@ -119,9 +123,11 @@ var _climb_reattach_cooldown: float = 0.0
 var _collision_shapes: Array[CollisionShape3D] = []
 var _collision_shape_defaults: Array[Dictionary] = []
 var _collision_crouched: bool = false
+var _spawn_transform: Transform3D
 
 
 func _ready() -> void:
+	_spawn_transform = global_transform
 	# Degen collides with the world but not the player (player mask is 1).
 	# Layer 4 keeps climbable triggers able to detect it.
 	collision_layer = 4
@@ -136,9 +142,13 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_respawn_if_fallen()
 	# The player can leave through their own exit_vehicle() (death, respawn,
 	# match end). Drop the stale rider so degen stops reading input on its own.
-	if rider != null and (not is_instance_valid(rider) or rider.get("riding_vehicle") != self):
+	if rider != null and not is_instance_valid(rider):
+		rider = null
+	elif rider != null and rider.get("riding_vehicle") != self:
+		rider.scale = _rider_original_scale
 		rider = null
 	var ridden := has_rider()
 	_climb_reattach_cooldown = maxf(0.0, _climb_reattach_cooldown - delta)
@@ -180,7 +190,7 @@ func _physics_process(delta: float) -> void:
 				if exit_marker != null:
 					global_position = exit_marker.global_position
 					velocity = Vector3.ZERO
-					global_rotation = exit_marker.global_rotation
+					_set_upright_yaw(exit_marker.global_rotation.y)
 				_docked_van = null
 				_docked_in_seat = false
 				_is_following = false
@@ -306,6 +316,27 @@ func _physics_process(delta: float) -> void:
 ## If the scene was placed with its origin on the floor, the capsule may start
 ## buried because its centre sits below the origin. Lift the body so the capsule
 ## bottom is at the original origin, then let gravity settle it on the real floor.
+func _respawn_if_fallen() -> void:
+	if global_position.y < fall_respawn_y:
+		_respawn_degen()
+
+
+func _respawn_degen() -> void:
+	if _is_climbing:
+		end_climb(_climb_surface, false)
+	_stop_slide()
+	_is_crouching = false
+	_is_following = false
+	_docked_van = null
+	_docked_in_seat = false
+	velocity = Vector3.ZERO
+	global_transform = _spawn_transform
+	_apply_collision_crouch(false)
+	if has_rider():
+		_snap_rider()
+	_update_animation()
+
+
 func _init_collision_shapes() -> void:
 	_collision_shapes.clear()
 	_collision_shape_defaults.clear()
@@ -433,6 +464,9 @@ func ride(player: Node3D) -> bool:
 		if player.get("riding_vehicle") != self:
 			return false
 	rider = player
+	_rider_original_scale = player.scale
+	var s := maxf(ride_scale, 0.01)
+	player.scale = Vector3.ONE * s
 	_stop_slide()
 	velocity.x = 0.0
 	velocity.z = 0.0
@@ -453,6 +487,7 @@ func exit_ride(jump_off: bool = false) -> void:
 	velocity.z = 0.0
 	if player == null or not is_instance_valid(player):
 		return
+	player.scale = _rider_original_scale
 	player.global_position = get_exit_position()
 	if player.has_method("exit_vehicle"):
 		player.call("exit_vehicle")
@@ -584,6 +619,7 @@ func end_climb(surface: Node3D = null, jump_off: bool = false, vault: bool = fal
 	_climb_reattach_cooldown = CLIMB_REATTACH_COOLDOWN
 	var normal := _climb_normal
 	_climb_normal = Vector3.ZERO
+	_set_upright_yaw(global_rotation.y)
 	if jump_off:
 		velocity = normal * CLIMB_JUMP_AWAY_SPEED
 		velocity.y = JUMP_VELOCITY
@@ -785,6 +821,11 @@ func _stop_slide() -> void:
 	_slide_direction = Vector3.ZERO
 
 
+func _set_upright_yaw(yaw: float) -> void:
+	var s := global_transform.basis.get_scale()
+	global_transform.basis = Basis(Vector3.UP, yaw).scaled(s)
+
+
 func _face_movement(delta: float, move_direction: Vector3) -> void:
 	if _is_climbing:
 		return
@@ -800,10 +841,8 @@ func _face_movement(delta: float, move_direction: Vector3) -> void:
 	var weight := 1.0 - exp(-face_speed * delta)
 	var current_yaw := global_rotation.y
 	var delta_yaw := angle_difference(current_yaw, target_yaw) * weight
-	# Rotate the existing basis instead of assigning global_rotation, so the
-	# lobby's 100x instance scale is preserved.
-	var basis := global_transform.basis.rotated(Vector3.UP, delta_yaw)
-	global_transform = Transform3D(basis, global_position)
+	# Keep degen upright (yaw only) while preserving scene scale.
+	_set_upright_yaw(current_yaw + delta_yaw)
 
 
 func _update_animation() -> void:
