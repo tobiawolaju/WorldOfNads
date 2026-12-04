@@ -1034,6 +1034,8 @@ func _perform_pickup_request() -> void:
 				return
 		InventorySlot.POWERUP:
 			if held_powerup_pickup != null and is_instance_valid(held_powerup_pickup):
+				# Power-ups need the player body, so step off degen first.
+				_dismount_before_power_up()
 				_use_held_power_up()
 				return
 
@@ -2641,6 +2643,17 @@ func release_item_if_holding(item_id: String) -> void:
 		_update_hud_power_up()
 		if weapon.has_method("release_silently"):
 			weapon.call("release_silently")
+
+# Steps off any rideable before a power-up is consumed. The degen uses the CHOG
+# button to dismount, so Action is free to start the power-up; without this the
+# player would stay mounted and the power-up movement effects would be skipped.
+func _dismount_before_power_up() -> void:
+	if riding_vehicle == null or not is_instance_valid(riding_vehicle):
+		return
+	if riding_vehicle.has_method("exit_ride"):
+		riding_vehicle.call("exit_ride")
+	else:
+		exit_vehicle()
 
 # Uses the held power-up pickup: it is consumed here and teleports to a random
 # far-away spot on the map instead of being dropped at the player's feet, then
