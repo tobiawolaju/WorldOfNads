@@ -31,11 +31,11 @@ enum Lod {
 @export_group("Streaming")
 @export var streaming_enabled: bool = true
 ## Chunks within this many chunks of the player get collision + props.
-@export var near_radius: int = 2
+@export var near_radius: int = 1
 ## Chunks within this many chunks are kept as visual-only. Beyond: freed.
-@export var far_radius: int = 4
+@export var far_radius: int = 3
 @export var update_interval: float = 0.35
-@export var max_builds_per_frame: int = 2
+@export var max_builds_per_frame: int = 1
 
 @export_group("Terrain")
 @export var high_res: int = 16
@@ -73,19 +73,10 @@ enum Lod {
 
 @export_group("Props")
 @export var generate_props: bool = true
-@export var grass_per_chunk: int = 350
-@export var rocks_per_chunk: int = 18
-## Grass material (default: res://grss.tres).
-@export var grass_material: Material
-## Grass mesh (default: busyland grass blade mesh). If null, uses a billboard quad.
-@export var grass_mesh_resource: Mesh
-## Height range where grass is visible (grss.tres shader params).
-@export var grass_start_height: float = 0.4
-@export var grass_end_height: float = 30.0
-## Grass density multiplier on web/mobile.
-@export var grass_web_density: float = 0.6
-## Rock density multiplier on web/mobile.
-@export var rock_web_density: float = 0.7
+@export var grass_per_chunk: int = 16
+@export var rocks_per_chunk: int = 2
+## Only chunks within this chunk-distance from player cast terrain shadows (0 = none).
+@export var shadow_radius_chunks: int = 0
 
 @export_group("POIs")
 ## When true, generates procedural POI compounds at the default layout.
@@ -96,8 +87,8 @@ enum Lod {
 @export var poi_container: NodePath = NodePath("POIs")
 
 @export_group("Editor")
-## Show a full terrain preview in the editor.
-@export var editor_preview: bool = true
+## Show a full terrain preview in the editor (can bloat scene saves if saved with preview nodes).
+@export var editor_preview: bool = false
 ## Toggle in editor to rebuild the terrain preview after changing exports.
 @export var editor_rebuild: bool = false:
 	set(v):
@@ -111,7 +102,7 @@ var _half_z: float = 0.0
 var _hill_noise: FastNoiseLite
 var _detail_noise: FastNoiseLite
 var _terrain_material: Material
-var _grass_material: Material
+var _grass_material: StandardMaterial3D
 var _rock_material: StandardMaterial3D
 var _poi_material: StandardMaterial3D
 var _rock_mesh: SphereMesh
@@ -211,30 +202,20 @@ func _setup_materials() -> void:
 		_terrain_material = fallback
 	_apply_terrain_shader_params()
 
-	# Grass uses the exported material (default: res://grss.tres, busyland grass shader).
-	var base_grass: Material = grass_material
-	if base_grass == null:
-		base_grass = load("res://grss.tres") as Material
-	if base_grass != null:
-		_grass_material = base_grass.duplicate() as Material
-		var gmat := _grass_material as ShaderMaterial
-		if gmat:
-			gmat.set_shader_parameter("grass_start_height", grass_start_height)
-			gmat.set_shader_parameter("grass_end_height", grass_end_height)
-	else:
-		# Fallback: simple billboard grass.
-		var grass_tex := load("res://assets/models/lowpoly_grass_0.png") as Texture2D
-		var gm := StandardMaterial3D.new()
-		gm.albedo_texture = grass_tex
-		gm.albedo_color = Color(0.85, 1.0, 0.72, 1.0)
-		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		gm.alpha_scissor_threshold = 0.5
-		gm.cull_mode = BaseMaterial3D.CULL_DISABLED
-		gm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-		gm.billboard_keep_scale = true
-		gm.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		_grass_material = gm
+	var grass_tex := load("res://assets/models/lowpoly_grass_0.png") as Texture2D
+	_grass_material = StandardMaterial3D.new()
+	_grass_material.albedo_texture = grass_tex
+	_grass_material.albedo_color = Color(0.85, 1.0, 0.72, 1.0)
+	_grass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	_grass_material.alpha_scissor_threshold = 0.5
+	_grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_grass_material.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	_grass_material.billboard_keep_scale = true
+	_grass_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	_grass_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# lowpoly_grass_0.png is a sprite sheet of several clumps. Mapping the whole
+	# sheet onto each billboard turns one quad into a small grass patch, which
+	# reads denser than a single clump for the same instance count.
 
 
 func _apply_terrain_shader_params() -> void:
@@ -276,18 +257,10 @@ func _setup_meshes() -> void:
 	_rock_mesh.radius = 0.6
 	_rock_mesh.height = 0.9
 
-	_grass_mesh = null
-	if grass_mesh_resource != null:
-		_grass_mesh = grass_mesh_resource
-	else:
-		# Busyland grass blade mesh (pairs with res://grss.tres).
-		_grass_mesh = load("res://scenes/busyland/res/ArrayMesh_icsd6.res") as Mesh
-	if _grass_mesh == null:
-		var q := QuadMesh.new()
-		q.orientation = PlaneMesh.FACE_Z
-		q.size = Vector2(0.9, 0.9)
-		q.center_offset = Vector3(0.0, 0.45, 0.0)
-		_grass_mesh = q
+	_grass_mesh = QuadMesh.new()
+	_grass_mesh.orientation = PlaneMesh.FACE_Z
+	_grass_mesh.size = Vector2(0.9, 0.9)
+	_grass_mesh.center_offset = Vector3(0.0, 0.45, 0.0)
 
 
 func _collect_authored_poi_nodes() -> Array[Node3D]:
@@ -328,7 +301,7 @@ func _build_pois() -> void:
 	# Authored POI scenes/markers are edited in the scene; do not duplicate them.
 	if _has_authored_pois or not generate_pois:
 		return
-	var visibility_end := 0.0 if (not streaming_enabled or Engine.is_editor_hint()) else 130.0
+	var visibility_end := 130.0 if streaming_enabled else 0.0
 	for i in range(_poi_centers.size()):
 		var c := _poi_centers[i]
 		var center := Vector3(c.x, base_height, c.y)
@@ -595,13 +568,18 @@ func _build_chunk(cx: int, cz: int, lod: int) -> Node3D:
 	mi.name = "Terrain"
 	mi.mesh = mesh
 	mi.material_override = _terrain_material
+	var cast_shadow := false
+	if lod == Lod.HIGH and shadow_radius_chunks > 0:
+		var tc := _chunk_coord_at(_target.global_position) if is_instance_valid(_target) else Vector2i(999, 999)
+		var d := maxi(absi(cx - tc.x), absi(cz - tc.y))
+		cast_shadow = d <= shadow_radius_chunks
 	mi.cast_shadow = (
 		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if lod == Lod.HIGH
+		if cast_shadow
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	)
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	mi.visibility_range_end = 0.0 if (not streaming_enabled or Engine.is_editor_hint()) else 150.0
+	mi.visibility_range_end = 150.0 if streaming_enabled else 0.0
 	node.add_child(mi)
 
 	if lod == Lod.HIGH:
@@ -670,8 +648,8 @@ func _add_props(
 	var grass_count := grass_per_chunk
 	var rock_count := rocks_per_chunk
 	if OS.has_feature("web") or OS.has_feature("mobile"):
-		grass_count = int(float(grass_count) * grass_web_density)
-		rock_count = int(float(rock_count) * rock_web_density)
+		grass_count = int(float(grass_count) * 0.6)
+		rock_count = int(float(rock_count) * 0.7)
 
 	if grass_count > 0:
 		var grass_transforms: Array[Transform3D] = []
@@ -703,7 +681,7 @@ func _add_props(
 			grass_mmi.material_override = _grass_material
 			grass_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			grass_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			grass_mmi.visibility_range_end = 0.0 if (not streaming_enabled or Engine.is_editor_hint()) else 65.0
+			grass_mmi.visibility_range_end = 65.0 if streaming_enabled else 0.0
 			parent.add_child(grass_mmi)
 
 	if rock_count > 0:
@@ -736,7 +714,7 @@ func _add_props(
 			rock_mmi.material_override = _rock_material
 			rock_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			rock_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			rock_mmi.visibility_range_end = 0.0 if (not streaming_enabled or Engine.is_editor_hint()) else 65.0
+			rock_mmi.visibility_range_end = 65.0 if streaming_enabled else 0.0
 			parent.add_child(rock_mmi)
 
 

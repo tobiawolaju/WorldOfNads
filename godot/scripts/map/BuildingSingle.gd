@@ -102,7 +102,7 @@ func _rebuild() -> void:
 	mi.name = "Mesh"
 	mi.mesh = mesh
 	mi.material_override = _poi_material
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	mi.visibility_range_end = visibility_end
 	root.add_child(mi)
